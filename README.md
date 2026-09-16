@@ -31,11 +31,7 @@ ReTedAI is for IT support engineers, help desk technicians, system administrator
 ### Why We're Creating It
 We are building ReTedAI to make IT support faster, more consistent, and more efficient by reducing repetitive investigation and troubleshooting work.
 
-
 ## General Information
-
-<!-- Add the ReTedAI project image/icon below. -->
-<!-- Replace the example path with the actual location and filename of your image. -->
 
 ![ReTedAI Project Icon](./ReTedAI.jpg)
 
@@ -84,6 +80,13 @@ Allows IT support engineers to create, update, assign, and track IT support case
 **Who or what uses it:**  
 Support engineers use this feature to manage and track support cases throughout their lifecycle.
 
+**User Stories:**
+
+- **Story 1:** As a support engineer, I would like to create a new IT support case so that I can record and begin tracking a customer's technical issue.
+- **Story 2:** As a support engineer, I would like to view a list of support cases so that I can track the current state of issues assigned to me or the support team.
+- **Story 3:** As a support engineer, I would like to update a support case so that I can keep the case information accurate as I investigate the issue.
+- **Story 4:** As a support team member, I would like to assign a support case to an engineer so that responsibility for investigating the issue is clear.
+
 
 ### 2. AI Case Analysis
 
@@ -93,6 +96,12 @@ Analyzes a support case and suggests possible causes, troubleshooting steps, and
 **Who or what uses it:**  
 Support engineers use this feature to investigate technical issues more quickly.
 
+**User Stories:**
+
+- **Story 5:** As a support engineer, I would like to submit a support case for AI analysis so that I can receive possible causes and troubleshooting suggestions more quickly.
+- **Story 6:** As a support engineer, I would like to review AI-generated recommendations before taking action so that I can make the final decision about how to troubleshoot a case.
+- **Story 7:** As a support engineer, I would like AI analysis to be associated with a support case so that I can review previous analysis during the case lifecycle.
+
 
 ### 3. Knowledge Search
 
@@ -101,3 +110,23 @@ Searches documentation and previous support cases for relevant solutions and inf
 
 **Who or what uses it:**  
 The ReTedAI AI service and support engineers use this feature to find information that may help resolve a support case.
+
+**User Stories:**
+
+- **Story 8:** As a support engineer, I would like to search technical documentation and previous support cases so that I can find information that may help resolve an issue.
+- **Story 9:** As a support engineer, I would like to view the details of a knowledge search result so that I can understand how it may apply to the current support case.
+
+
+### 4. Authentication and Access Control
+
+**What it does:**
+
+Provides secure login and access to support tools based on assigned permissions.
+
+**Who or what uses it:**
+
+Support engineers use this feature to securely access ReTedAI.
+
+**User Stories:**
+
+- **Story 10:** As a support engineer, I would like to securely log into ReTedAI so that I can access the support tools according to my assigned permissions.
