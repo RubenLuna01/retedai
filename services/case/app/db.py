@@ -27,7 +27,8 @@ class CaseRepository:
         return Case(
             id=str(row["id"]),
             title=row["title"],
-            summary=row["summary"],
+            description=row["description"],
+            priority=row["priority"],
             status=row["status"],
             diagnosis=row["diagnosis"],
             created_at=row["created_at"],
@@ -47,7 +48,7 @@ class CaseRepository:
         with self._get_pool().connection() as connection:
             rows = connection.execute(
                 """
-                SELECT id, title, summary, status, diagnosis, created_at, updated_at
+                SELECT id, title, description, priority, status, diagnosis, created_at, updated_at
                 FROM case_svc.cases
                 ORDER BY created_at DESC
                 """
@@ -74,7 +75,7 @@ class CaseRepository:
         with self._get_pool().connection() as connection:
             row = connection.execute(
                 """
-                SELECT id, title, summary, status, diagnosis, created_at, updated_at
+                SELECT id, title, description, priority, status, diagnosis, created_at, updated_at
                 FROM case_svc.cases
                 WHERE id = %s
                 """,
@@ -102,10 +103,10 @@ class CaseRepository:
                 connection.execute(
                     """
                     INSERT INTO case_svc.cases
-                        (id, title, summary, status, created_by)
-                    VALUES (%s, %s, %s, 'open', %s)
+                        (id, title, description, priority, status, created_by)
+                    VALUES (%s, %s, %s, %s, 'open', %s)
                     """,
-                    (case_id, payload.title, payload.summary, user.id),
+                    (case_id, payload.title, payload.description, payload.priority, user.id),
                 )
                 connection.execute(
                     """

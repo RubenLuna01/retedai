@@ -1,7 +1,8 @@
 CREATE TABLE IF NOT EXISTS case_svc.cases (
     id UUID PRIMARY KEY,
     title VARCHAR(160) NOT NULL,
-    summary VARCHAR(5000) NOT NULL,
+    description VARCHAR(5000) NOT NULL,
+    priority VARCHAR(32) NOT NULL,
     status VARCHAR(32) NOT NULL DEFAULT 'open',
     diagnosis TEXT,
     created_by VARCHAR(255) NOT NULL,

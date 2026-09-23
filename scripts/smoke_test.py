@@ -58,7 +58,8 @@ def main() -> None:
         "POST",
         {
             "title": "Docker end-to-end smoke test",
-            "summary": "A disposable case created by the repository smoke-test script.",
+            "description": "A disposable case created by the repository smoke-test script.",
+            "priority": "low",
         },
     )
     case_id = created["id"]

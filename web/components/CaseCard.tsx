@@ -3,7 +3,7 @@ import Link from "next/link";
 export type CaseSummary = {
   id: string;
   title: string;
-  summary: string;
+  description: string;
   status: string;
   created_at?: string;
 };
@@ -16,7 +16,7 @@ export function CaseCard({ item }: { item: CaseSummary }) {
         <span className="muted">{item.id.slice(0, 8)}</span>
       </div>
       <h2>{item.title}</h2>
-      <p>{item.summary}</p>
+      <p>{item.description}</p>
       <Link href={`/cases/${item.id}`}>Open case →</Link>
     </article>
   );

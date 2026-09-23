@@ -23,7 +23,7 @@ Development tokens are intentionally local and in memory. Production authenticat
 
 - `GET /health` — service status.
 - `GET /cases` — list cases.
-- `POST /cases` — `{ "title": string, "summary": string }`; returns `201` case.
+- `POST /cases` — `{ "title": string, "description": string, "priority": string }`; returns `201` case.
 - `GET /cases/{id}` — case detail or `404`.
 - `POST /cases/{id}/approve` — `{ "note": string }`; requires `x-user-role: approver|admin` and returns the approved case.
 
