@@ -1,28 +1,121 @@
-from threading import Lock
+import os
+from uuid import UUID, uuid4
 
+from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
+
+from .models import Action, Case
 from .deps import CurrentUser
-from .models import Action, Case, utc_now
 from .schemas import ApproveCaseRequest, CreateCaseRequest
 
 
 class CaseRepository:
-    """In-memory development repository; replace with PostgreSQL persistence."""
-
     def __init__(self) -> None:
-        self._items: dict[str, Case] = {}
-        self._lock = Lock()
+        self._pool: ConnectionPool | None = None
+
+    def _get_pool(self) -> ConnectionPool:
+        if self._pool is None:
+            self._pool = ConnectionPool(
+                conninfo=os.environ["DATABASE_URL"],
+                kwargs={"row_factory": dict_row},
+                min_size=1,
+                max_size=5,
+            )
+        return self._pool
+
+    def _case_from_row(self, row: dict, actions: list[dict]) -> Case:
+        return Case(
+            id=str(row["id"]),
+            title=row["title"],
+            summary=row["summary"],
+            status=row["status"],
+            diagnosis=row["diagnosis"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+            actions=[
+                Action(
+                    id=str(action["id"]),
+                    action=action["action"],
+                    actor=action["actor"],
+                    created_at=action["created_at"],
+                )
+                for action in actions
+            ],
+        )
 
     def list(self) -> list[Case]:
-        return sorted(self._items.values(), key=lambda item: item.created_at, reverse=True)
+        with self._get_pool().connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT id, title, summary, status, diagnosis, created_at, updated_at
+                FROM case_svc.cases
+                ORDER BY created_at DESC
+                """
+            ).fetchall()
+            actions = connection.execute(
+                """
+                SELECT id, case_id, action, actor, created_at
+                FROM case_svc.case_actions
+                ORDER BY created_at ASC
+                """
+            ).fetchall()
+
+        actions_by_case: dict[UUID, list[dict]] = {}
+        for action in actions:
+            actions_by_case.setdefault(action["case_id"], []).append(action)
+        return [self._case_from_row(row, actions_by_case.get(row["id"], [])) for row in rows]
 
     def get(self, case_id: str) -> Case | None:
-        return self._items.get(case_id)
+        try:
+            parsed_case_id = UUID(case_id)
+        except ValueError:
+            return None
+
+        with self._get_pool().connection() as connection:
+            row = connection.execute(
+                """
+                SELECT id, title, summary, status, diagnosis, created_at, updated_at
+                FROM case_svc.cases
+                WHERE id = %s
+                """,
+                (parsed_case_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            actions = connection.execute(
+                """
+                SELECT id, action, actor, created_at
+                FROM case_svc.case_actions
+                WHERE case_id = %s
+                ORDER BY created_at ASC
+                """,
+                (parsed_case_id,),
+            ).fetchall()
+
+        return self._case_from_row(row, actions)
 
     def create(self, payload: CreateCaseRequest, user: CurrentUser) -> Case:
-        item = Case(title=payload.title, summary=payload.summary)
-        item.actions.append(Action(action="case.created", actor=user.id))
-        with self._lock:
-            self._items[item.id] = item
+        case_id = uuid4()
+        action_id = uuid4()
+        with self._get_pool().connection() as connection:
+            with connection.transaction():
+                connection.execute(
+                    """
+                    INSERT INTO case_svc.cases
+                        (id, title, summary, status, created_by)
+                    VALUES (%s, %s, %s, 'open', %s)
+                    """,
+                    (case_id, payload.title, payload.summary, user.id),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO case_svc.case_actions (id, case_id, action, actor)
+                    VALUES (%s, %s, %s, %s)
+                    """,
+                    (action_id, case_id, "case.created", user.id),
+                )
+        item = self.get(str(case_id))
+        assert item is not None
         return item
 
     def approve(
@@ -31,16 +124,38 @@ class CaseRepository:
         payload: ApproveCaseRequest,
         user: CurrentUser,
     ) -> Case | None:
-        with self._lock:
-            item = self._items.get(case_id)
-            if item is None:
-                return None
-            item.status = "approved"
-            item.updated_at = utc_now()
-            item.actions.append(
-                Action(action=f"diagnosis.approved: {payload.note}", actor=user.id)
-            )
-            return item
+        try:
+            parsed_case_id = UUID(case_id)
+        except ValueError:
+            return None
+
+        with self._get_pool().connection() as connection:
+            with connection.transaction():
+                updated = connection.execute(
+                    """
+                    UPDATE case_svc.cases
+                    SET status = 'approved', updated_at = NOW()
+                    WHERE id = %s
+                    RETURNING id
+                    """,
+                    (parsed_case_id,),
+                ).fetchone()
+                if updated is None:
+                    return None
+                connection.execute(
+                    """
+                    INSERT INTO case_svc.case_actions (id, case_id, action, actor)
+                    VALUES (%s, %s, %s, %s)
+                    """,
+                    (
+                        uuid4(),
+                        parsed_case_id,
+                        f"diagnosis.approved: {payload.note}",
+                        user.id,
+                    ),
+                )
+
+        return self.get(case_id)
 
 
 repository = CaseRepository()
