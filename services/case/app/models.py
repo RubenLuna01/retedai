@@ -23,12 +23,13 @@ class Action(BaseModel):
 
 
 class Case(BaseModel):
-    id: str = Field(default_factory=lambda: str(uuid4()))
+    id: str
     title: str
-    summary: str
-    status: str = "open"
+    description: str
+    priority: str
+    status: str
     diagnosis: str | None = None
     comments: list[Comment] = Field(default_factory=list)
     actions: list[Action] = Field(default_factory=list)
-    created_at: datetime = Field(default_factory=utc_now)
-    updated_at: datetime = Field(default_factory=utc_now)
+    created_at: datetime
+    updated_at: datetime

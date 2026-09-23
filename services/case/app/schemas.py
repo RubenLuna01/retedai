@@ -3,7 +3,8 @@ from pydantic import BaseModel, Field
 
 class CreateCaseRequest(BaseModel):
     title: str = Field(min_length=3, max_length=160)
-    summary: str = Field(min_length=10, max_length=5000)
+    description: str = Field(min_length=10, max_length=5000)
+    priority: str = Field(min_length=1, max_length=32)
 
 
 class ApproveCaseRequest(BaseModel):
