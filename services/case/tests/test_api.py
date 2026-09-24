@@ -34,6 +34,9 @@ def test_create_get_and_approve_case() -> None:
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> SCRUM-29-task---4-implement-the-react-case
 def test_list_engineers_and_assign_case() -> None:
     created = client.post(
         "/cases",
@@ -65,6 +68,7 @@ def test_assignment_rejects_unknown_engineer() -> None:
         headers={"x-user-id": "dispatcher", "x-user-role": "agent"},
     )
     assert response.status_code == 404
+<<<<<<< HEAD
 =======
 def test_update_case() -> None:
     created = client.post(
@@ -101,3 +105,5 @@ def test_update_case_validates_fields() -> None:
     )
     assert response.status_code == 422
 >>>>>>> SCRUM-20-task---4-implement-the-react-case-update
+=======
+>>>>>>> SCRUM-29-task---4-implement-the-react-case

@@ -2,6 +2,9 @@ from threading import Lock
 
 from .deps import CurrentUser
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> SCRUM-29-task---4-implement-the-react-case
 from .models import Action, Case, Engineer, utc_now
 from .schemas import ApproveCaseRequest, AssignCaseRequest, CreateCaseRequest
 
@@ -11,10 +14,13 @@ AVAILABLE_ENGINEERS = [
     Engineer(id="noah-williams", name="Noah Williams", role="Systems engineer"),
     Engineer(id="sofia-patel", name="Sofia Patel", role="Application engineer"),
 ]
+<<<<<<< HEAD
 =======
 from .models import Action, Case, utc_now
 from .schemas import ApproveCaseRequest, CreateCaseRequest, UpdateCaseRequest
 >>>>>>> SCRUM-20-task---4-implement-the-react-case-update
+=======
+>>>>>>> SCRUM-29-task---4-implement-the-react-case
 
 
 class CaseRepository:
@@ -58,6 +64,9 @@ class CaseRepository:
             return item
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> SCRUM-29-task---4-implement-the-react-case
     def assign(
         self,
         case_id: str,
@@ -67,6 +76,7 @@ class CaseRepository:
         engineer = next((item for item in AVAILABLE_ENGINEERS if item.id == payload.engineer_id), None)
         if engineer is None:
             return None
+<<<<<<< HEAD
 =======
     def update(
         self,
@@ -75,10 +85,13 @@ class CaseRepository:
         user: CurrentUser,
     ) -> Case | None:
 >>>>>>> SCRUM-20-task---4-implement-the-react-case-update
+=======
+>>>>>>> SCRUM-29-task---4-implement-the-react-case
         with self._lock:
             item = self._items.get(case_id)
             if item is None:
                 return None
+<<<<<<< HEAD
 <<<<<<< HEAD
             item.assigned_engineer = engineer
             item.updated_at = utc_now()
@@ -91,6 +104,11 @@ class CaseRepository:
             item.updated_at = utc_now()
             item.actions.append(Action(action="case.updated", actor=user.id))
 >>>>>>> SCRUM-20-task---4-implement-the-react-case-update
+=======
+            item.assigned_engineer = engineer
+            item.updated_at = utc_now()
+            item.actions.append(Action(action=f"case.assigned: {engineer.name}", actor=user.id))
+>>>>>>> SCRUM-29-task---4-implement-the-react-case
             return item
 
 
