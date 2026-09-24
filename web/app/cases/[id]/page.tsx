@@ -1,9 +1,11 @@
+import { CaseAssignment } from "@/components/CaseAssignment";
 import { DiagnosisPanel } from "@/components/DiagnosisPanel";
 import { Timeline, type TimelineEvent } from "@/components/Timeline";
 import { serviceFetch } from "@/lib/services";
 import { notFound } from "next/navigation";
 
-type CaseDetail = { id: string; title: string; description: string; priority: string; status: string; diagnosis?: string | null; actions: TimelineEvent[] };
+type Engineer = { id: string; name: string; role: string; availability: string };
+type CaseDetail = { id: string; title: string; description: string; priority: string; status: string; diagnosis?: string | null; assigned_engineer?: Engineer | null; actions: TimelineEvent[] };
 
 export default async function CaseDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -20,7 +22,7 @@ export default async function CaseDetailPage({ params }: { params: Promise<{ id:
   return (
     <>
       <div className="pageHeading"><div><p className="eyebrow">Case {item.id.slice(0, 8)}</p><h1>{item.title}</h1><p>{item.description}</p><p>Priority: {item.priority}</p></div></div>
-      <div className="detailGrid"><DiagnosisPanel caseId={item.id} diagnosis={item.diagnosis} /><Timeline events={item.actions ?? []} /></div>
+      <div className="detailGrid"><div className="detailPrimary"><CaseAssignment caseId={item.id} assignedEngineer={item.assigned_engineer} /><DiagnosisPanel caseId={item.id} diagnosis={item.diagnosis} /></div><Timeline events={item.actions ?? []} /></div>
     </>
   );
 }
