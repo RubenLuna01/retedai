@@ -98,10 +98,10 @@ cd services/case
 python -m pytest -q
 ```
 
-Minimum validation before a PR to `dev`:
+Minimum validation before opening a PR:
 
 ```bash
-cd web && npm ci && npm run build && cd ..
+cd web && npm ci && npm test && npm run build && cd ..
 for service in services/*; do (cd "$service" && python -m pytest -q); done
 docker compose config --quiet
 python -m compileall -q services db/seed
@@ -114,16 +114,20 @@ For Next.js, keep Server Components as the default, use `"use client"` only for 
 
 For the Compose application, browser `/api/*` calls are matched by Kong before the catch-all web route. Keep `gateway/kong.yml` and the Next.js fallback handlers behaviorally compatible. Authentication headers injected by Kong are development seams only; replace them with verified identity claims before deployment.
 
-## GitHub and branch policy
+## Bitbucket and branch policy
 
-This repository uses GitHub Actions in `.github/workflows/ci.yml`; do not add Bitbucket configuration.
+This repository is hosted on Bitbucket and uses Bitbucket Pipelines in `bitbucket-pipelines.yml`; do not add GitHub Actions configuration.
+
+Work flows through three levels: a task branch merges into the area branch that owns the change, the area branch merges into `dev` when the story is complete, and `dev` is promoted to `main` as a release.
 
 - `main` and `dev` are protected; never push directly to either branch.
-- `dev` contains only runnable commits that pass GitHub Actions.
-- Create contributor branches from the latest `dev`: `feature/<name>/<topic>`, `fix/<name>/<topic>`, `docs/<name>/<topic>`, `test/<name>/<topic>`, or `chore/<name>/<topic>`.
-- Before opening or updating a PR, run `git fetch origin` then `git rebase origin/dev`, resolve conflicts, and rerun validation.
-- Target `dev` from contributor branches. Promote `dev` to `main` only through a reviewed release PR after the dev environment is verified.
-- Use rebase-and-merge or squash-and-merge. If a rebased contributor branch must be updated remotely, use `--force-with-lease`, never `--force`.
+- `dev` contains only runnable commits that pass Bitbucket Pipelines.
+- The area branches are `case`, `ai`, `knowledge`, `auth`, `automation`, `database`, and `ui`. Each one owns the component of the same name.
+- Create a task branch from the area branch that owns the work, named `SCRUM-<id>-<topic>` after its Jira issue. User Story 1 branches from `case`.
+- Create it from a local branch, or pass `--no-track`. Running `git checkout -b <task> origin/<area>` makes the task branch track the area branch, and a later bare `git push` then writes straight to the area branch, bypassing review.
+- Before opening or updating a PR, run `git fetch origin` then rebase onto the area branch you are targeting, resolve conflicts, and rerun validation.
+- Target the area branch from task branches. Merge the area branch into `dev` through one reviewed PR once the story is done, and `dev` into `main` through a reviewed release PR after the dev environment is verified.
+- Use rebase-and-merge or squash-and-merge. If a rebased branch must be updated remotely, use `--force-with-lease`, never `--force`.
 - AI assistants must not commit, push, merge, or open PRs without explicit user authorization and must not alter Git identity.
 
 Use Conventional Commits:
@@ -133,9 +137,9 @@ feat(case): add persisted case repository
 fix(web): forward approval errors
 test(knowledge): cover keyword fallback
 docs(repo): update local run guide
-ci(github): validate service matrix
+ci(bitbucket): validate service suites
 ```
 
 ## Definition of done
 
-A change is ready when it follows component ownership, includes relevant tests, passes the required validation, updates contracts and environment examples, contains no secrets or generated artifacts, is rebased on current `origin/dev`, and targets `dev` through a reviewed PR.
+A change is ready when it follows component ownership, includes relevant tests, passes the required validation, updates contracts and environment examples, contains no secrets or generated artifacts, is rebased on the current area branch it targets, and reaches that area branch through a reviewed PR.
