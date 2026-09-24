@@ -27,6 +27,7 @@ class Case(BaseModel):
     title: str
     summary: str
     status: str = "open"
+    priority: str = "medium"
     diagnosis: str | None = None
     comments: list[Comment] = Field(default_factory=list)
     actions: list[Action] = Field(default_factory=list)

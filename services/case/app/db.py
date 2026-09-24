@@ -2,7 +2,7 @@ from threading import Lock
 
 from .deps import CurrentUser
 from .models import Action, Case, utc_now
-from .schemas import ApproveCaseRequest, CreateCaseRequest
+from .schemas import ApproveCaseRequest, CreateCaseRequest, UpdateCaseRequest
 
 
 class CaseRepository:
@@ -40,6 +40,24 @@ class CaseRepository:
             item.actions.append(
                 Action(action=f"diagnosis.approved: {payload.note}", actor=user.id)
             )
+            return item
+
+    def update(
+        self,
+        case_id: str,
+        payload: UpdateCaseRequest,
+        user: CurrentUser,
+    ) -> Case | None:
+        with self._lock:
+            item = self._items.get(case_id)
+            if item is None:
+                return None
+            item.title = payload.title
+            item.summary = payload.summary
+            item.priority = payload.priority
+            item.status = payload.status
+            item.updated_at = utc_now()
+            item.actions.append(Action(action="case.updated", actor=user.id))
             return item
 
 

@@ -4,7 +4,7 @@ from .db import repository
 from .deps import CurrentUser, get_current_user
 from .events import emit_case_created
 from .models import Case
-from .schemas import ApproveCaseRequest, CreateCaseRequest
+from .schemas import ApproveCaseRequest, CreateCaseRequest, UpdateCaseRequest
 
 app = FastAPI(title="reTedAI Case Service", version="0.2.0")
 
@@ -37,6 +37,18 @@ def create_case(
 @app.get("/cases/{case_id}", response_model=Case)
 def get_case(case_id: str) -> Case:
     item = repository.get(case_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Case not found")
+    return item
+
+
+@app.patch("/cases/{case_id}", response_model=Case)
+def update_case(
+    case_id: str,
+    payload: UpdateCaseRequest,
+    user: CurrentUser = Depends(get_current_user),
+) -> Case:
+    item = repository.update(case_id, payload, user)
     if item is None:
         raise HTTPException(status_code=404, detail="Case not found")
     return item
