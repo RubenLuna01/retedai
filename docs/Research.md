@@ -48,7 +48,7 @@ reTedAI/
 │   ├── architecture.md
 │   ├── api-contracts.md
 │   └── demo-script.md
-└── .github/workflows/ci.yml
+└── bitbucket-pipelines.yml
 ```
 
 ## Quick start
