@@ -1,9 +1,10 @@
+import { CaseEditForm } from "@/components/CaseEditForm";
 import { DiagnosisPanel } from "@/components/DiagnosisPanel";
 import { Timeline, type TimelineEvent } from "@/components/Timeline";
 import { serviceFetch } from "@/lib/services";
 import { notFound } from "next/navigation";
 
-type CaseDetail = { id: string; title: string; summary: string; status: string; diagnosis?: string | null; actions: TimelineEvent[] };
+type CaseDetail = { id: string; title: string; summary: string; status: string; priority?: string; diagnosis?: string | null; actions: TimelineEvent[] };
 
 export default async function CaseDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -20,6 +21,7 @@ export default async function CaseDetailPage({ params }: { params: Promise<{ id:
   return (
     <>
       <div className="pageHeading"><div><p className="eyebrow">Case {item.id.slice(0, 8)}</p><h1>{item.title}</h1><p>{item.summary}</p></div></div>
+      <CaseEditForm caseId={item.id} initialTitle={item.title} initialSummary={item.summary} initialPriority={item.priority ?? "medium"} initialStatus={item.status} />
       <div className="detailGrid"><DiagnosisPanel caseId={item.id} diagnosis={item.diagnosis} /><Timeline events={item.actions ?? []} /></div>
     </>
   );
