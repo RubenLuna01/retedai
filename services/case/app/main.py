@@ -1,12 +1,25 @@
-from fastapi import Depends, FastAPI, HTTPException, status
+from typing import Literal
+
+from fastapi import Depends, FastAPI, HTTPException, Response, status
+from pydantic import BaseModel, ConfigDict, Field
 
 from .db import repository
 from .deps import CurrentUser, get_current_user
 from .events import emit_case_created
 from .models import Case
-from .schemas import ApproveCaseRequest, CreateCaseRequest
+from .schemas import ApproveCaseRequest
 
 app = FastAPI(title="reTedAI Case Service", version="0.2.0")
+
+
+class CreateCasePayload(BaseModel):
+    """Client-owned fields from SCRUM-60's case_svc.cases table."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    title: str = Field(min_length=3, max_length=160)
+    description: str = Field(min_length=10, max_length=5000)
+    priority: Literal["low", "medium", "high", "critical"]
 
 
 @app.get("/")
@@ -24,13 +37,25 @@ def list_cases() -> list[Case]:
     return repository.list()
 
 
-@app.post("/cases", response_model=Case, status_code=status.HTTP_201_CREATED)
+@app.post(
+    "/cases",
+    response_model=Case,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a support case",
+    response_description="The newly created and persisted support case",
+    responses={
+        422: {"description": "Required case information is missing or invalid"}
+    },
+)
 def create_case(
-    payload: CreateCaseRequest,
+    payload: CreateCasePayload,
+    response: Response,
     user: CurrentUser = Depends(get_current_user),
 ) -> Case:
+    """Create a validated case and return its generated identifier."""
     item = repository.create(payload, user)
     emit_case_created(item)
+    response.headers["Location"] = f"/cases/{item.id}"
     return item
 
 
