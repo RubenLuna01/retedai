@@ -3,8 +3,8 @@ from fastapi import Depends, FastAPI, HTTPException, status
 from .db import repository
 from .deps import CurrentUser, get_current_user
 from .events import emit_case_created
-from .models import Case
-from .schemas import ApproveCaseRequest, CreateCaseRequest
+from .models import Case, Engineer
+from .schemas import ApproveCaseRequest, AssignCaseRequest, CreateCaseRequest
 
 app = FastAPI(title="reTedAI Case Service", version="0.2.0")
 
@@ -39,6 +39,23 @@ def get_case(case_id: str) -> Case:
     item = repository.get(case_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Case not found")
+    return item
+
+
+@app.get("/engineers", response_model=list[Engineer])
+def list_engineers() -> list[Engineer]:
+    return repository.engineers()
+
+
+@app.post("/cases/{case_id}/assignment", response_model=Case)
+def assign_case(
+    case_id: str,
+    payload: AssignCaseRequest,
+    user: CurrentUser = Depends(get_current_user),
+) -> Case:
+    item = repository.assign(case_id, payload, user)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Case or engineer not found")
     return item
 
 
