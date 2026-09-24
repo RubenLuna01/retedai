@@ -21,7 +21,7 @@ export function CaseList({ cases }: { cases: CaseSummary[] }) {
     const normalizedQuery = query.trim().toLowerCase();
     return cases
       .filter((item) => filter === "all" || item.status === filter)
-      .filter((item) => !normalizedQuery || `${item.title} ${item.summary} ${item.id}`.toLowerCase().includes(normalizedQuery))
+      .filter((item) => !normalizedQuery || `${item.title} ${item.description} ${item.id}`.toLowerCase().includes(normalizedQuery))
       .sort((first, second) => sort === "oldest"
         ? new Date(first.created_at ?? 0).getTime() - new Date(second.created_at ?? 0).getTime()
         : new Date(second.created_at ?? 0).getTime() - new Date(first.created_at ?? 0).getTime());
@@ -62,7 +62,7 @@ export function CaseList({ cases }: { cases: CaseSummary[] }) {
 
       {visibleCases.length > 0 ? <div className="caseList">{visibleCases.map((item) => <article className={selected.includes(item.id) ? "caseRow selected" : "caseRow"} key={item.id}>
         <input className="caseCheckbox" type="checkbox" checked={selected.includes(item.id)} onChange={() => toggleCase(item.id)} aria-label={`Select ${item.title}`} />
-        <div className="caseRowMain"><div className="caseRowMeta"><span className={`status status-${item.status}`}>{item.status}</span><span className="muted">{item.id.slice(0, 8)}</span><span className="muted">{formatDate(item.created_at)}</span></div><h2><Link href={`/cases/${item.id}`}>{item.title}</Link></h2><p>{item.summary}</p></div>
+        <div className="caseRowMain"><div className="caseRowMeta"><span className={`status status-${item.status}`}>{item.status}</span><span className="muted">{item.id.slice(0, 8)}</span><span className="muted">{formatDate(item.created_at)}</span></div><h2><Link href={`/cases/${item.id}`}>{item.title}</Link></h2><p>{item.description}</p></div>
         <Link className="caseOpen" href={`/cases/${item.id}`} aria-label={`Open ${item.title}`}>Open <span aria-hidden="true">→</span></Link>
       </article>)}</div> : <div className="empty filteredEmpty"><h2>No matching cases</h2><p>Try a different search or status filter.</p><button type="button" onClick={() => { setQuery(""); setFilter("all"); }}>Reset filters</button></div>}
     </section>
