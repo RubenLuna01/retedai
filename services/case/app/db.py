@@ -1,8 +1,15 @@
 from threading import Lock
 
 from .deps import CurrentUser
-from .models import Action, Case, utc_now
-from .schemas import ApproveCaseRequest, CreateCaseRequest
+from .models import Action, Case, Engineer, utc_now
+from .schemas import ApproveCaseRequest, AssignCaseRequest, CreateCaseRequest
+
+
+AVAILABLE_ENGINEERS = [
+    Engineer(id="maya-chen", name="Maya Chen", role="Platform engineer"),
+    Engineer(id="noah-williams", name="Noah Williams", role="Systems engineer"),
+    Engineer(id="sofia-patel", name="Sofia Patel", role="Application engineer"),
+]
 
 
 class CaseRepository:
@@ -17,6 +24,9 @@ class CaseRepository:
 
     def get(self, case_id: str) -> Case | None:
         return self._items.get(case_id)
+
+    def engineers(self) -> list[Engineer]:
+        return AVAILABLE_ENGINEERS.copy()
 
     def create(self, payload: CreateCaseRequest, user: CurrentUser) -> Case:
         item = Case(title=payload.title, summary=payload.summary)
@@ -40,6 +50,24 @@ class CaseRepository:
             item.actions.append(
                 Action(action=f"diagnosis.approved: {payload.note}", actor=user.id)
             )
+            return item
+
+    def assign(
+        self,
+        case_id: str,
+        payload: AssignCaseRequest,
+        user: CurrentUser,
+    ) -> Case | None:
+        engineer = next((item for item in AVAILABLE_ENGINEERS if item.id == payload.engineer_id), None)
+        if engineer is None:
+            return None
+        with self._lock:
+            item = self._items.get(case_id)
+            if item is None:
+                return None
+            item.assigned_engineer = engineer
+            item.updated_at = utc_now()
+            item.actions.append(Action(action=f"case.assigned: {engineer.name}", actor=user.id))
             return item
 
 
