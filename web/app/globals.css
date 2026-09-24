@@ -49,6 +49,7 @@ input, textarea { width: 100%; border: 1px solid #cbd2df; border-radius: .65rem;
 <<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 @media (max-width: 700px) { .siteHeader, .pageHeading { align-items: flex-start; flex-direction: column; } .detailGrid { grid-template-columns: 1fr; } .search { grid-template-columns: 1fr; } .caseToolbar { align-items: stretch; flex-direction: column; }.sortField { justify-content: space-between; }.caseRow { grid-template-columns: auto minmax(0, 1fr); padding: 1rem; }.caseOpen { grid-column: 2; padding: .35rem 0 0; }.caseRow p { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }.caseRowMeta { flex-wrap: wrap; gap: .4rem; } }
 =======
 @media (max-width: 700px) { .siteHeader, .pageHeading { align-items: flex-start; flex-direction: column; } .detailGrid { grid-template-columns: 1fr; } .search { grid-template-columns: 1fr; } .caseCreatePage { width: 100%; }.backLink { margin-bottom: 2rem; }.progressSteps { gap: .7rem; }.progressSteps li div { display: none; }.progressSteps li.active div { display: block; }.caseCreateLayout { grid-template-columns: 1fr; gap: 1rem; }.createAside { position: static; }.choiceGrid { grid-template-columns: 1fr; }.choice span { padding: .7rem; }.formActions { justify-content: stretch; }.formActions .button, .formActions button { flex: 1; text-align: center; } }
@@ -59,3 +60,6 @@ input, textarea { width: 100%; border: 1px solid #cbd2df; border-radius: .65rem;
 =======
 @media (max-width: 700px) { .siteHeader, .pageHeading { align-items: flex-start; flex-direction: column; } .detailGrid { grid-template-columns: 1fr; } .search { grid-template-columns: 1fr; } .caseCreatePage { width: 100%; }.backLink { margin-bottom: 2rem; }.progressSteps { gap: .7rem; }.progressSteps li div { display: none; }.progressSteps li.active div { display: block; }.caseCreateLayout { grid-template-columns: 1fr; gap: 1rem; }.createAside { position: static; }.choiceGrid { grid-template-columns: 1fr; }.choice span { padding: .7rem; }.formActions { justify-content: stretch; }.formActions .button, .formActions button { flex: 1; text-align: center; } }
 >>>>>>> SCRUM-57-task1-design-the-ui-and-user-flow
+=======
+@media (max-width: 700px) { .siteHeader, .pageHeading { align-items: flex-start; flex-direction: column; } .detailGrid { grid-template-columns: 1fr; } .search { grid-template-columns: 1fr; } .caseToolbar { align-items: stretch; flex-direction: column; }.sortField { justify-content: space-between; }.caseRow { grid-template-columns: auto minmax(0, 1fr); padding: 1rem; }.caseOpen { grid-column: 2; padding: .35rem 0 0; }.caseRow p { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }.caseRowMeta { flex-wrap: wrap; gap: .4rem; } }
+>>>>>>> SCRUM-62-task-1-design-the-case-list-int
