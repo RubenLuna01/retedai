@@ -197,3 +197,83 @@ def test_engineer_assignment_uses_database_transaction(monkeypatch, case_exists)
         )
     else:
         assert len(calls) == 1
+
+
+@pytest.mark.integration
+@database_required
+def test_update_case() -> None:
+    created = client.post(
+        "/cases",
+        json={"title": "Original title", "description": "The original case description is detailed.", "priority": "medium"},
+    )
+    case_id = created.json()["id"]
+
+    updated = client.patch(
+        f"/cases/{case_id}",
+        json={
+            "title": "Updated title",
+            "description": "The updated case description has enough detail.",
+            "priority": "high",
+            "status": "resolved",
+        },
+        headers={"x-user-id": "editor", "x-user-role": "analyst"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["title"] == "Updated title"
+    assert updated.json()["priority"] == "high"
+    assert updated.json()["status"] == "resolved"
+
+
+@pytest.mark.parametrize("payload", [
+    {}, {"title": "x"}, {"description": "short"}, {"priority": "urgent"},
+    {"title": None}, {"summary": "Old field must not be accepted."},
+])
+def test_update_case_validates_fields(payload) -> None:
+    response = client.patch(
+        "/cases/00000000-0000-0000-0000-000000000001", json=payload,
+        headers={"x-user-id": "editor", "x-user-role": "analyst"},
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("case_exists", [True, False])
+def test_update_case_transaction_and_audit(monkeypatch, case_exists) -> None:
+    from datetime import datetime, timezone
+    from unittest.mock import MagicMock
+    from app import main
+    from app.db import AVAILABLE_ENGINEERS, CaseRepository
+    from app.models import Case
+
+    repository = CaseRepository()
+    connection = MagicMock()
+    pool = MagicMock()
+    pool.connection.return_value.__enter__.return_value = connection
+    monkeypatch.setattr(repository, "_get_pool", lambda: pool)
+    case_id = "00000000-0000-0000-0000-000000000001"
+    connection.execute.return_value.fetchone.return_value = (
+        {"id": UUID(case_id)} if case_exists else None
+    )
+    item = Case(
+        id=case_id, title="Updated title", description="Existing description stays.",
+        priority="critical", status="open", assigned_engineer=AVAILABLE_ENGINEERS[0],
+        created_at=datetime.now(timezone.utc), updated_at=datetime.now(timezone.utc),
+    )
+    monkeypatch.setattr(repository, "get", lambda _: item)
+    monkeypatch.setattr(main, "repository", repository)
+    response = client.patch(
+        f"/cases/{case_id}", json={"title": "Updated title", "priority": "critical"},
+        headers={"x-user-id": "editor"},
+    )
+    assert response.status_code == (200 if case_exists else 404)
+    connection.transaction.assert_called_once()
+    calls = connection.execute.call_args_list
+    assert calls[0].args[1] == ("Updated title", "critical", UUID(case_id))
+    assert "description =" not in calls[0].args[0]
+    assert "assigned_to =" not in calls[0].args[0]
+    if case_exists:
+        assert response.json()["assigned_engineer"]["id"] == "maya-chen"
+        assert calls[1].args[1][1:] == (
+            UUID(case_id), "case.updated: priority, title", "editor"
+        )
+    else:
+        assert len(calls) == 1
