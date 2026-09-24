@@ -1,7 +1,7 @@
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .db import repository
@@ -63,9 +63,34 @@ def health() -> dict[str, str]:
     return {"status": "ok", "service": "case"}
 
 
-@app.get("/cases", response_model=list[Case])
-def list_cases() -> list[Case]:
-    return repository.list()
+@app.get(
+    "/cases",
+    response_model=list[Case],
+    summary="List support cases",
+    response_description="Support cases matching the requested filters",
+)
+def list_cases(
+    status: Annotated[
+        str | None,
+        Query(
+            min_length=1,
+            max_length=32,
+            description="Only return cases with this status",
+        ),
+    ] = None,
+    priority: Annotated[
+        Literal["low", "medium", "high", "critical"] | None,
+        Query(description="Only return cases with this priority"),
+    ] = None,
+) -> list[Case]:
+    """Return support cases, optionally filtered by status and priority."""
+    cases = repository.list()
+    return [
+        item
+        for item in cases
+        if (status is None or item.status == status)
+        and (priority is None or getattr(item, "priority", None) == priority)
+    ]
 
 
 @app.post(
