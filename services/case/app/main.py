@@ -1,7 +1,8 @@
 from typing import Literal
+from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Response, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .db import repository
 from .deps import CurrentUser, get_current_user
@@ -20,6 +21,36 @@ class CreateCasePayload(BaseModel):
     title: str = Field(min_length=3, max_length=160)
     description: str = Field(min_length=10, max_length=5000)
     priority: Literal["low", "medium", "high", "critical"]
+
+
+class UpdateCasePayload(BaseModel):
+    """Fields that may be changed on an existing support case."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    title: str | None = Field(default=None, min_length=3, max_length=160)
+    description: str | None = Field(default=None, min_length=10, max_length=5000)
+    priority: Literal["low", "medium", "high", "critical"] | None = None
+    status: str | None = Field(default=None, min_length=1, max_length=32)
+
+    @model_validator(mode="after")
+    def validate_changes(self) -> "UpdateCasePayload":
+        if not self.model_fields_set:
+            raise ValueError("At least one case field must be provided")
+
+        null_fields = [
+            field for field in self.model_fields_set if getattr(self, field) is None
+        ]
+        if null_fields:
+            raise ValueError(f"Fields cannot be null: {', '.join(sorted(null_fields))}")
+        return self
+
+
+def parse_case_id(case_id: str) -> UUID:
+    try:
+        return UUID(case_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail="Case not found") from error
 
 
 @app.get("/")
@@ -61,6 +92,61 @@ def create_case(
 
 @app.get("/cases/{case_id}", response_model=Case)
 def get_case(case_id: str) -> Case:
+    item = repository.get(case_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Case not found")
+    return item
+
+
+@app.patch(
+    "/cases/{case_id}",
+    response_model=Case,
+    summary="Update a support case",
+    response_description="The updated support case",
+    responses={
+        404: {"description": "Case not found"},
+        422: {"description": "Submitted case information is invalid"},
+    },
+)
+def update_case(
+    case_id: str,
+    payload: UpdateCasePayload,
+    user: CurrentUser = Depends(get_current_user),
+) -> Case:
+    """Validate and persist changes to an existing support case."""
+    parsed_case_id = parse_case_id(case_id)
+    changes = payload.model_dump(exclude_unset=True)
+    assignments = ", ".join(f"{column} = %s" for column in changes)
+    parameters = (*changes.values(), parsed_case_id)
+
+    with repository._get_pool().connection() as connection:
+        with connection.transaction():
+            updated = connection.execute(
+                f"""
+                UPDATE case_svc.cases
+                SET {assignments}, updated_at = NOW()
+                WHERE id = %s
+                RETURNING id
+                """,
+                parameters,
+            ).fetchone()
+            if updated is None:
+                raise HTTPException(status_code=404, detail="Case not found")
+
+            changed_fields = ", ".join(sorted(changes))
+            connection.execute(
+                """
+                INSERT INTO case_svc.case_actions (id, case_id, action, actor)
+                VALUES (%s, %s, %s, %s)
+                """,
+                (
+                    uuid4(),
+                    parsed_case_id,
+                    f"case.updated: {changed_fields}",
+                    user.id,
+                ),
+            )
+
     item = repository.get(case_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Case not found")
