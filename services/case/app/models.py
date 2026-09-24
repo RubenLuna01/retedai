@@ -34,6 +34,7 @@ class Case(BaseModel):
     title: str
     summary: str
     status: str = "open"
+    priority: str = "medium"
     diagnosis: str | None = None
     assigned_engineer: Engineer | None = None
     comments: list[Comment] = Field(default_factory=list)

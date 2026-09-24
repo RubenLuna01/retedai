@@ -3,8 +3,13 @@ from fastapi import Depends, FastAPI, HTTPException, status
 from .db import repository
 from .deps import CurrentUser, get_current_user
 from .events import emit_case_created
+<<<<<<< HEAD
 from .models import Case, Engineer
 from .schemas import ApproveCaseRequest, AssignCaseRequest, CreateCaseRequest
+=======
+from .models import Case
+from .schemas import ApproveCaseRequest, CreateCaseRequest, UpdateCaseRequest
+>>>>>>> SCRUM-20-task---4-implement-the-react-case-update
 
 app = FastAPI(title="reTedAI Case Service", version="0.2.0")
 
@@ -42,6 +47,7 @@ def get_case(case_id: str) -> Case:
     return item
 
 
+<<<<<<< HEAD
 @app.get("/engineers", response_model=list[Engineer])
 def list_engineers() -> list[Engineer]:
     return repository.engineers()
@@ -56,6 +62,17 @@ def assign_case(
     item = repository.assign(case_id, payload, user)
     if item is None:
         raise HTTPException(status_code=404, detail="Case or engineer not found")
+=======
+@app.patch("/cases/{case_id}", response_model=Case)
+def update_case(
+    case_id: str,
+    payload: UpdateCaseRequest,
+    user: CurrentUser = Depends(get_current_user),
+) -> Case:
+    item = repository.update(case_id, payload, user)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Case not found")
+>>>>>>> SCRUM-20-task---4-implement-the-react-case-update
     return item
 
 
