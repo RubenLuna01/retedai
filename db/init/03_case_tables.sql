@@ -23,3 +23,6 @@ CREATE INDEX IF NOT EXISTS idx_cases_created_at
 
 CREATE INDEX IF NOT EXISTS idx_case_actions_case_id
     ON case_svc.case_actions (case_id);
+-- Safe to reapply to an existing database when upgrading assignment support.
+ALTER TABLE case_svc.cases ADD COLUMN IF NOT EXISTS assigned_to VARCHAR(255);
+ALTER TABLE case_svc.cases ADD COLUMN IF NOT EXISTS assigned_at TIMESTAMPTZ;
