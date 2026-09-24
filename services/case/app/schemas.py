@@ -8,3 +8,7 @@ class CreateCaseRequest(BaseModel):
 
 class ApproveCaseRequest(BaseModel):
     note: str = Field(default="Approved", max_length=1000)
+
+
+class AssignCaseRequest(BaseModel):
+    engineer_id: str = Field(min_length=1, max_length=100)
