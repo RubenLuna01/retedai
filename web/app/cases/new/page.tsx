@@ -18,7 +18,11 @@ export default function NewCasePage() {
       const response = await fetch("/api/cases", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title: form.get("title"), summary: form.get("summary") }),
+        body: JSON.stringify({
+          title: String(form.get("title") ?? "").trim(),
+          description: String(form.get("description") ?? "").trim(),
+          priority: form.get("priority"),
+        }),
       });
       if (!response.ok) {
         setError("We could not create this case. Check the details and try again.");
@@ -57,8 +61,8 @@ export default function NewCasePage() {
 
           <div className="formSection">
             <div className="sectionHeading"><span className="sectionNumber">02</span><div><h2>Add the useful context</h2><p>Include symptoms, timing, and what you have already tried.</p></div></div>
-            <label htmlFor="summary">What is happening? <span>Required</span></label>
-            <textarea id="summary" name="summary" required minLength={10} maxLength={5000} rows={8} placeholder="Describe the impact, when it started, and any clues that might help us investigate..." onChange={(event) => setSummaryLength(event.target.value.length)} />
+            <label htmlFor="description">What is happening? <span>Required</span></label>
+            <textarea id="description" name="description" required minLength={10} maxLength={5000} rows={8} placeholder="Describe the impact, when it started, and any clues that might help us investigate..." onChange={(event) => setSummaryLength(event.target.value.length)} />
             <div className="fieldMeta"><span>Tip: mention the affected service, users, and any recent changes.</span><span>{summaryLength}/5000</span></div>
           </div>
 
@@ -73,8 +77,8 @@ export default function NewCasePage() {
               </div>
             </fieldset>
             <fieldset>
-              <legend>Impact</legend>
-              <div className="impactChoices"><label><input type="radio" name="impact" value="low" defaultChecked /><span>Low</span></label><label><input type="radio" name="impact" value="medium" /><span>Medium</span></label><label><input type="radio" name="impact" value="high" /><span>High</span></label></div>
+              <legend>Priority</legend>
+              <div className="impactChoices"><label><input type="radio" name="priority" value="low" /><span>Low</span></label><label><input type="radio" name="priority" value="medium" defaultChecked /><span>Medium</span></label><label><input type="radio" name="priority" value="high" /><span>High</span></label><label><input type="radio" name="priority" value="critical" /><span>Critical</span></label></div>
             </fieldset>
           </div>
 
