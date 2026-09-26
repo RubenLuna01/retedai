@@ -1,56 +1,68 @@
-# SCRUM-58: Create Case connection handoff
+# SCRUM-58: Create Case integration
 
-This is an integration scaffold, not the finished Create Case UI or the completed
-user story. The existing starter form is a temporary consumer of the connection.
+## How it works
 
-## What is connected
+Widyane’s SCRUM-57 form now calls `createCase()` in `web/lib/create-case.ts`.
+It sends **title, description, and priority** to the relative `POST /api/cases`
+endpoint. Kong forwards the request to FastAPI in Compose; the existing Next.js
+API route provides the same connection when running the frontend directly.
 
-`web/lib/create-case.ts` exposes `createCase({ title, summary })` and returns the
-server-generated `{ id }`. It calls the real relative `POST /api/cases` endpoint;
-there is no fake success response or direct browser-to-database connection.
+FastAPI validates the request. Smith’s SCRUM-60 repository generates a UUID and
+saves the case and its creation action in one PostgreSQL transaction. The API
+returns the case ID, and the form opens that case’s detail page. Database credentials
+remain on the server in `DATABASE_URL`; the browser never connects to PostgreSQL.
 
-In Compose, Kong forwards this request to the case service. In direct Next.js
-development, `web/app/api/cases/route.ts` forwards it using the existing server-side
-session headers and `CASE_SERVICE_URL`. These routes already exist and are unchanged.
+## What changed
 
-The starter page prevents repeat submissions, preserves input on failure, displays
-connection/API errors, and opens the created case after a valid response. An
-unreadable success response or missing ID prompts the user to check the case list
-before retrying, because the server may already have saved the case.
+- Reused Widyane’s form layout and styles and Smith’s existing persistence code.
+- Replaced the old `summary` request field with `description` and connected the
+  design’s Low/Medium/High choices as **Priority** to match the backend contract.
+- Disabled **Issue type** and labeled it “coming soon”: the backend has no matching
+  field, so it is not submitted or saved.
+- Retained duplicate-submit protection, input preservation on errors, and checks
+  for a valid ID before navigating. No automatic retries create additional cases.
+- Included Smith’s matching case list/detail, seed, smoke-test, and API-contract
+  changes so those consumers use the same field names.
 
-## Teammate handoff points
+The request accepts title lengths of 3–160, description lengths of 10–5000, and a
+priority string of 1–32 characters. The UI offers low, medium, and high; the current
+backend validates priority length but does not enforce that set of values.
 
-- **Widyane / SCRUM-57:** replace the marked starter form markup with the agreed
-  design. Keep the `title` and `summary` field names for the existing submit handler,
-  or adapt its input mapping. A UI label of “Description” can still map to `summary`.
-  Keep the pending/error state connected to the final UI.
-- **Dipesh / SCRUM-59:** the current request accepts only `title` (3–160 characters)
-  and `summary` (10–5000). Agree on priority and any additional fields, then update
-  `CreateCaseInput`, its explicit request mapping, validation text, and the form
-  together. Category/requester are not assumed to be supported yet. The response
-  must contain a non-empty string `id`.
-- **Smith / SCRUM-60:** PostgreSQL persistence belongs behind the case API. This
-  branch's existing case repository is still in memory. Persistence must be verified
-  after the database work is integrated.
-- **Diwas / SCRUM-67:** bring in the existing Vitest form tests through the team's
-  agreed branch workflow. Expected-failure tests for missing fields and success
-  confirmation remain unfinished; update the pending-button test to normal passing
-  coverage when integrating it, and account for the button's loading label.
+## Local database setup
 
-## Remaining before the full task is complete
+Compose already supplies `DATABASE_URL` to the case service. A new PostgreSQL volume
+runs `db/init/03_case_tables.sql` automatically. Existing volumes do **not** rerun
+initialization scripts: missing tables or an older `summary` schema need an explicit,
+data-preserving migration before testing. Do not delete the volume to resolve this.
 
-Integrate the final UI and agreed API fields, add the designed success confirmation,
-and run the form tests plus an end-to-end create/retrieve check against the integrated
-API and PostgreSQL. This scaffold does not establish that persistence works.
+## Checks
 
-## Check the connection without running services
+Verified on September 25, 2026: all 12 connection tests and all 6 backend tests
+passed, and `npm run build -- --webpack` passed compilation and TypeScript checks.
+A browser submission through the Next.js API route saved title, description, and
+high priority to an isolated PostgreSQL database; the same case was readable after
+restarting the backend. The temporary test services were shut down afterward.
+The full Kong stack and an existing-volume migration were not exercised.
 
-With Node 22.18+ installed, run from `web/`:
+From `web/`, run `node --test tests/create-case-connection.test.mjs` with Node 22.18+
+for mocked connection checks, and `npm run build` for the frontend build.
+With Docker running, `docker compose run --rm case python -m pytest -q` exercises
+Smith’s API and database tests. For a manual end-to-end check, submit the form,
+verify all three fields on the returned case, restart the case service, and retrieve
+that same ID again. Mocked checks alone do not prove database persistence.
 
-```sh
-node --test tests/create-case-connection.test.mjs
-```
+## Security and remaining integration
 
-These dependency-free checks mock HTTP responses and cover request mapping,
-authorization/validation/server errors, network failures, and malformed success
-responses. They do not replace the teammate's React tests or a full-stack check.
+Smith’s database queries use bound parameters, preventing submitted values from
+being interpreted as SQL. React renders submitted text without raw HTML, and API
+failures display controlled messages rather than database exception details.
+
+Authentication is still the existing development setup: the backend trusts identity
+headers, the Next.js route uses a demo identity, and Kong injects a demo role. This
+must be replaced with verified authentication and authorization before deployment.
+The Compose ports also expose development services; deployment network restrictions
+remain separate work. No production authentication claim is made by this integration.
+
+The teammate’s Vitest suite is still on its separate branch; its old field names and
+expected-failure cases need updating when integrated. This connection test file uses
+the existing Node test runner and adds no dependencies.
