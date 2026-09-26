@@ -9,15 +9,15 @@ afterEach(() => mock.restoreAll());
 test("sends only the agreed fields to the relative API and returns its ID", async () => {
   const fetchMock = mock.method(globalThis, "fetch", async () =>
     Response.json({ id: "case-123", status: "open" }, { status: 201 }));
-  assert.deepEqual(await createCase({ title: "VPN issue", summary: "Cannot connect to VPN", uiOnly: true }), { id: "case-123" });
+  assert.deepEqual(await createCase({ title: "VPN issue", description: "Cannot connect to VPN", priority: "high", uiOnly: true }), { id: "case-123" });
   const [url, request] = fetchMock.mock.calls[0].arguments;
   assert.equal(url, "/api/cases");
   assert.equal(request.method, "POST");
   assert.equal(request.headers["content-type"], "application/json");
-  assert.deepEqual(JSON.parse(request.body), { title: "VPN issue", summary: "Cannot connect to VPN" });
+  assert.deepEqual(JSON.parse(request.body), { title: "VPN issue", description: "Cannot connect to VPN", priority: "high" });
 });
 
-const input = { title: "VPN issue", summary: "Cannot connect to VPN" };
+const input = { title: "VPN issue", description: "Cannot connect to VPN", priority: "high" };
 for (const [status, message] of [[401, /permission/], [403, /permission/], [422, /case details/], [500, /Could not create/], [502, /Could not create/]]) {
   test(`reports HTTP ${status} without relying on an error response format`, async () => {
     mock.method(globalThis, "fetch", async () => new Response("upstream error", { status }));

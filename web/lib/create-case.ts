@@ -1,8 +1,8 @@
 
 export type CreateCaseInput = {
   title: string;
-  summary: string;
-  // TODO(SCRUM-58): add priority and other agreed fields when the API supports them.
+  description: string;
+  priority: string;
 };
 
 export type CreatedCase = { id: string };
@@ -15,7 +15,7 @@ export async function createCase(input: CreateCaseInput): Promise<CreatedCase> {
       method: "POST",
       headers: { "content-type": "application/json" },
       // Explicit mapping keeps UI-only fields out of the API request.
-      body: JSON.stringify({ title: input.title, summary: input.summary }),
+      body: JSON.stringify({ title: input.title, description: input.description, priority: input.priority }),
     });
   } catch {
     throw new Error("Could not reach the case service. Check your connection and try again.");
@@ -26,7 +26,7 @@ export async function createCase(input: CreateCaseInput): Promise<CreatedCase> {
       throw new Error("You do not have permission to create a case. Check your sign-in and try again.");
     }
     if (response.status === 422) {
-      throw new Error("Check the case details: title must be 3–160 characters and summary 10–5000 characters.");
+      throw new Error("Check the case details: title must be 3–160 characters and description 10–5000 characters, and priority is required (up to 32 characters).");
     }
     throw new Error("Could not create the case. Please try again.");
   }
