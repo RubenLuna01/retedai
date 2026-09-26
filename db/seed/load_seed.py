@@ -20,7 +20,14 @@ def post(url: str, payload: dict[str, str]) -> None:
 def main() -> None:
     cases = json.loads((ROOT / "past_cases.json").read_text())
     for item in cases:
-        post(f"{CASE_URL}/cases", {"title": item["title"], "summary": item["summary"]})
+        post(
+            f"{CASE_URL}/cases",
+            {
+                "title": item["title"],
+                "description": item["summary"],
+                "priority": "medium",
+            },
+        )
         post(f"{KNOWLEDGE_URL}/documents", {"title": item["title"], "content": item["resolution"]})
 
     for runbook in sorted((ROOT / "runbooks").glob("*.md")):
