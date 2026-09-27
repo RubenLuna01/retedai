@@ -25,6 +25,7 @@ Development tokens are intentionally local and in memory. Production authenticat
 - `GET /cases` — list cases.
 - `POST /cases` — `{ "title": string, "description": string, "priority": string }`; returns `201` case.
 - `GET /cases/{id}` — case detail or `404`.
+- `POST /cases/{id}/assign` — `{ "assignee_id": string }`; persists the assignee, assignment time, and audit action.
 - `POST /cases/{id}/approve` — `{ "note": string }`; requires `x-user-role: approver|admin` and returns the approved case.
 
 ## AI service — `:8002`
