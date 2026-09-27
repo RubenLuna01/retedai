@@ -1,38 +1,35 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
+
+import { createCase } from "@/lib/create-case";
 
 export default function NewCasePage() {
   const router = useRouter();
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [summaryLength, setSummaryLength] = useState(0);
+  const [descriptionLength, setDescriptionLength] = useState(0);
+
+  const requestPending = useRef(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError("");
-    setIsSubmitting(true);
+    if (requestPending.current) return;
     const form = new FormData(event.currentTarget);
+    requestPending.current = true;
+    setIsSubmitting(true);
+    setError("");
     try {
-      const response = await fetch("/api/cases", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          title: String(form.get("title") ?? "").trim(),
-          description: String(form.get("description") ?? "").trim(),
-          priority: form.get("priority"),
-        }),
+      const created = await createCase({
+        title: String(form.get("title") ?? ""),
+        description: String(form.get("description") ?? ""),
+        priority: String(form.get("priority") ?? ""),
       });
-      if (!response.ok) {
-        setError("We could not create this case. Check the details and try again.");
-        return;
-      }
-      const created = await response.json();
-      router.push(`/cases/${created.id}`);
-    } catch {
-      setError("The service is unavailable right now. Your details are still on this page.");
-    } finally {
+      router.push(`/cases/${encodeURIComponent(created.id)}`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not create the case.");
+      requestPending.current = false;
       setIsSubmitting(false);
     }
   }
@@ -52,7 +49,7 @@ export default function NewCasePage() {
       </div>
 
       <div className="caseCreateLayout">
-        <form className="caseForm" onSubmit={submit}>
+        <form className="caseForm" onSubmit={submit} aria-busy={isSubmitting}>
           <div className="formSection">
             <div className="sectionHeading"><span className="sectionNumber">01</span><div><h2>Start with the headline</h2><p>A short title helps everyone scan the queue.</p></div></div>
             <label htmlFor="title">Case title <span>Required</span></label>
@@ -62,23 +59,23 @@ export default function NewCasePage() {
           <div className="formSection">
             <div className="sectionHeading"><span className="sectionNumber">02</span><div><h2>Add the useful context</h2><p>Include symptoms, timing, and what you have already tried.</p></div></div>
             <label htmlFor="description">What is happening? <span>Required</span></label>
-            <textarea id="description" name="description" required minLength={10} maxLength={5000} rows={8} placeholder="Describe the impact, when it started, and any clues that might help us investigate..." onChange={(event) => setSummaryLength(event.target.value.length)} />
-            <div className="fieldMeta"><span>Tip: mention the affected service, users, and any recent changes.</span><span>{summaryLength}/5000</span></div>
+            <textarea id="description" name="description" required minLength={10} maxLength={5000} rows={8} placeholder="Describe the impact, when it started, and any clues that might help us investigate..." onChange={(event) => setDescriptionLength(event.target.value.length)} />
+            <div className="fieldMeta"><span>Tip: mention the affected service, users, and any recent changes.</span><span>{descriptionLength}/5000</span></div>
           </div>
 
           <div className="formSection optionalSection">
             <div className="sectionHeading"><span className="sectionNumber">03</span><div><h2>Set the initial signal</h2><p>These details help frame the investigation.</p></div></div>
-            <fieldset>
-              <legend>Issue type</legend>
+            <fieldset disabled>
+              <legend>Issue type (coming soon)</legend>
               <div className="choiceGrid">
-                <label className="choice"><input type="radio" name="issueType" value="incident" defaultChecked /><span>Incident<small>Something is broken</small></span></label>
+                <label className="choice"><input type="radio" name="issueType" value="incident" /><span>Incident<small>Something is broken</small></span></label>
                 <label className="choice"><input type="radio" name="issueType" value="request" /><span>Request<small>Something is needed</small></span></label>
                 <label className="choice"><input type="radio" name="issueType" value="question" /><span>Question<small>Something is unclear</small></span></label>
               </div>
             </fieldset>
             <fieldset>
               <legend>Priority</legend>
-              <div className="impactChoices"><label><input type="radio" name="priority" value="low" /><span>Low</span></label><label><input type="radio" name="priority" value="medium" defaultChecked /><span>Medium</span></label><label><input type="radio" name="priority" value="high" /><span>High</span></label><label><input type="radio" name="priority" value="critical" /><span>Critical</span></label></div>
+              <div className="impactChoices"><label><input type="radio" name="priority" value="low" defaultChecked /><span>Low</span></label><label><input type="radio" name="priority" value="medium" /><span>Medium</span></label><label><input type="radio" name="priority" value="high" /><span>High</span></label></div>
             </fieldset>
           </div>
 
