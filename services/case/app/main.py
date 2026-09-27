@@ -8,9 +8,9 @@ from .db import repository
 from .deps import CurrentUser, get_current_user
 from .events import emit_case_created
 from .models import Case
-from .schemas import ApproveCaseRequest
+from .schemas import ApproveCaseRequest, AssignCaseRequest, AssignCaseResponse
 
-app = FastAPI(title="reTedAI Case Service", version="0.2.0")
+app = FastAPI(title="reTedAI Case Service", version="0.3.0")
 
 
 class CreateCasePayload(BaseModel):
@@ -113,6 +113,59 @@ def create_case(
     emit_case_created(item)
     response.headers["Location"] = f"/cases/{item.id}"
     return item
+
+
+@app.post(
+    "/cases/{case_id}/assign",
+    response_model=AssignCaseResponse,
+    summary="Assign a support case",
+    response_description="The case with its current assignee and assignment time",
+    responses={
+        404: {"description": "Case not found"},
+        422: {"description": "Assignee information is missing or invalid"},
+    },
+)
+def assign_case(
+    case_id: str,
+    payload: AssignCaseRequest,
+    user: CurrentUser = Depends(get_current_user),
+) -> AssignCaseResponse:
+    """Persist the current assignee and append an assignment audit action."""
+    parsed_case_id = parse_case_id(case_id)
+
+    with repository._get_pool().connection() as connection:
+        with connection.transaction():
+            assigned = connection.execute(
+                """
+                UPDATE case_svc.cases
+                SET assigned_to = %s, assigned_at = NOW(), updated_at = NOW()
+                WHERE id = %s
+                RETURNING assigned_to, assigned_at
+                """,
+                (payload.assignee_id, parsed_case_id),
+            ).fetchone()
+            if assigned is None:
+                raise HTTPException(status_code=404, detail="Case not found")
+
+            connection.execute(
+                """
+                INSERT INTO case_svc.case_actions (id, case_id, action, actor)
+                VALUES (%s, %s, %s, %s)
+                """,
+                (
+                    uuid4(),
+                    parsed_case_id,
+                    f"case.assigned: {payload.assignee_id}",
+                    user.id,
+                ),
+            )
+
+    return AssignCaseResponse(
+        case_id=str(parsed_case_id),
+        assigned_to=assigned["assigned_to"],
+        assigned_at=assigned["assigned_at"],
+        assigned_by=user.id,
+    )
 
 
 @app.get("/cases/{case_id}", response_model=Case)
