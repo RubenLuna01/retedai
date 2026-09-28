@@ -7,7 +7,7 @@ import type { CaseSummary } from "@/components/CaseCard";
 type Filter = "all" | "open" | "approved" | "resolved";
 
 function formatDate(value?: string) {
-  if (!value) return "Recently created";
+  if (!value || Number.isNaN(Date.parse(value))) return "Recently created";
   return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
 }
 
@@ -62,8 +62,8 @@ export function CaseList({ cases }: { cases: CaseSummary[] }) {
 
       {visibleCases.length > 0 ? <div className="caseList">{visibleCases.map((item) => <article className={selected.includes(item.id) ? "caseRow selected" : "caseRow"} key={item.id}>
         <input className="caseCheckbox" type="checkbox" checked={selected.includes(item.id)} onChange={() => toggleCase(item.id)} aria-label={`Select ${item.title}`} />
-        <div className="caseRowMain"><div className="caseRowMeta"><span className={`status status-${item.status}`}>{item.status}</span><span className="muted">{item.id.slice(0, 8)}</span><span className="muted">{formatDate(item.created_at)}</span></div><h2><Link href={`/cases/${item.id}`}>{item.title}</Link></h2><p>{item.description}</p></div>
-        <Link className="caseOpen" href={`/cases/${item.id}`} aria-label={`Open ${item.title}`}>Open <span aria-hidden="true">→</span></Link>
+        <div className="caseRowMain"><div className="caseRowMeta"><span className={`status status-${item.status}`}>{item.status}</span><span className="muted">{item.id.slice(0, 8)}</span><span className="muted">{formatDate(item.created_at)}</span></div><h2><Link href={`/cases/${encodeURIComponent(item.id)}`}>{item.title}</Link></h2><p>{item.description}</p></div>
+        <Link className="caseOpen" href={`/cases/${encodeURIComponent(item.id)}`} aria-label={`Open ${item.title}`}>Open <span aria-hidden="true">→</span></Link>
       </article>)}</div> : <div className="empty filteredEmpty"><h2>No matching cases</h2><p>Try a different search or status filter.</p><button type="button" onClick={() => { setQuery(""); setFilter("all"); }}>Reset filters</button></div>}
     </section>
   );
