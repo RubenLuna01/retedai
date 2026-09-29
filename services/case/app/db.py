@@ -44,15 +44,30 @@ class CaseRepository:
             ],
         )
 
-    def list(self) -> list[Case]:
+    def list(
+        self,
+        status: str | None = None,
+        priority: str | None = None,
+    ) -> list[Case]:
+        conditions = []
+        params = []
+        if status is not None:
+            conditions.append("status = %s")
+            params.append(status)
+        if priority is not None:
+            conditions.append("priority = %s")
+            params.append(priority)
+
+        query = """
+            SELECT id, title, description, priority, status, diagnosis, created_at, updated_at
+            FROM case_svc.cases
+        """
+        if conditions:
+            query += "WHERE " + " AND ".join(conditions) + "\n"
+        query += "ORDER BY created_at DESC"
+
         with self._get_pool().connection() as connection:
-            rows = connection.execute(
-                """
-                SELECT id, title, description, priority, status, diagnosis, created_at, updated_at
-                FROM case_svc.cases
-                ORDER BY created_at DESC
-                """
-            ).fetchall()
+            rows = connection.execute(query, tuple(params)).fetchall()
             actions = connection.execute(
                 """
                 SELECT id, case_id, action, actor, created_at
