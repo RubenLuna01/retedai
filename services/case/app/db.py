@@ -1,6 +1,7 @@
 import os
 from uuid import UUID, uuid4
 
+from pydantic import BaseModel
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
@@ -118,6 +119,41 @@ class CaseRepository:
         item = self.get(str(case_id))
         assert item is not None
         return item
+
+    def update(self, case_id: str, payload: BaseModel) -> Case | None:
+        try:
+            parsed_case_id = UUID(case_id)
+        except ValueError:
+            return None
+
+        allowed_fields = {"title", "description", "priority", "status"}
+        changes = {
+            field: value
+            for field, value in payload.model_dump(exclude_unset=True).items()
+            if field in allowed_fields
+        }
+        if not changes:
+            return self.get(case_id)
+
+        assignments = ", ".join(
+            f"{field} = COALESCE(%s, {field})" for field in changes
+        )
+        parameters = (*changes.values(), parsed_case_id)
+        with self._get_pool().connection() as connection:
+            with connection.transaction():
+                updated = connection.execute(
+                    f"""
+                    UPDATE case_svc.cases
+                    SET {assignments}, updated_at = NOW()
+                    WHERE id = %s
+                    RETURNING id
+                    """,
+                    parameters,
+                ).fetchone()
+                if updated is None:
+                    return None
+
+        return self.get(case_id)
 
     def approve(
         self,
