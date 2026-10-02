@@ -25,7 +25,8 @@ Development tokens are intentionally local and in memory. Production authenticat
 - `GET /cases` — list cases.
 - `POST /cases` — `{ "title": string, "description": string, "priority": string }`; returns `201` case.
 - `GET /cases/{id}` — case detail or `404`.
-- `POST /cases/{id}/assign` — `{ "assignee_id": string }`; persists the assignee, assignment time, and audit action.
+- `PATCH /cases/{id}` — partial update of `title`, `description`, `priority`, or `status`; returns `200` with the complete case, including `updated_at`. At least one field is required; null and unknown fields are rejected. See [case update workflow](case-update-workflow.md) for validation, examples, and proposed status/authorization rules that are not yet enforced.
+- `POST /cases/{id}/assignment` — `{ "assignee_id": string }`; persists the assignee, assignment time, and audit action.
 - `POST /cases/{id}/approve` — `{ "note": string }`; requires `x-user-role: approver|admin` and returns the approved case.
 
 ## AI service — `:8002`
