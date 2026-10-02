@@ -5,9 +5,16 @@ from pydantic import BaseModel
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
-from .models import Action, Case
 from .deps import CurrentUser
-from .schemas import ApproveCaseRequest, CreateCaseRequest
+from .models import Action, Case, Engineer
+from .schemas import ApproveCaseRequest, AssignEngineerRequest, CreateCaseRequest
+
+
+AVAILABLE_ENGINEERS = [
+    Engineer(id="maya-chen", name="Maya Chen", role="Platform engineer"),
+    Engineer(id="noah-williams", name="Noah Williams", role="Systems engineer"),
+    Engineer(id="sofia-patel", name="Sofia Patel", role="Application engineer"),
+]
 
 
 class CaseRepository:
@@ -32,6 +39,10 @@ class CaseRepository:
             priority=row["priority"],
             status=row["status"],
             diagnosis=row["diagnosis"],
+            assigned_engineer=next(
+                (engineer for engineer in AVAILABLE_ENGINEERS
+                 if engineer.id == row.get("assigned_to")), None
+            ),
             created_at=row["created_at"],
             updated_at=row["updated_at"],
             actions=[
@@ -60,7 +71,7 @@ class CaseRepository:
             params.append(priority)
 
         query = """
-            SELECT id, title, description, priority, status, diagnosis, created_at, updated_at
+            SELECT id, title, description, priority, status, diagnosis, assigned_to, created_at, updated_at
             FROM case_svc.cases
         """
         if conditions:
@@ -91,7 +102,7 @@ class CaseRepository:
         with self._get_pool().connection() as connection:
             row = connection.execute(
                 """
-                SELECT id, title, description, priority, status, diagnosis, created_at, updated_at
+                SELECT id, title, description, priority, status, diagnosis, assigned_to, created_at, updated_at
                 FROM case_svc.cases
                 WHERE id = %s
                 """,
@@ -110,6 +121,9 @@ class CaseRepository:
             ).fetchall()
 
         return self._case_from_row(row, actions)
+
+    def engineers(self) -> list[Engineer]:
+        return AVAILABLE_ENGINEERS.copy()
 
     def create(self, payload: CreateCaseRequest, user: CurrentUser) -> Case:
         case_id = uuid4()
@@ -207,6 +221,42 @@ class CaseRepository:
                     ),
                 )
 
+        return self.get(case_id)
+
+    def assign(
+        self,
+        case_id: str,
+        payload: AssignEngineerRequest,
+        user: CurrentUser,
+    ) -> Case | None:
+        engineer = next((item for item in AVAILABLE_ENGINEERS if item.id == payload.engineer_id), None)
+        if engineer is None:
+            return None
+        try:
+            parsed_case_id = UUID(case_id)
+        except ValueError:
+            return None
+
+        with self._get_pool().connection() as connection:
+            with connection.transaction():
+                updated = connection.execute(
+                    """
+                    UPDATE case_svc.cases
+                    SET assigned_to = %s, assigned_at = NOW(), updated_at = NOW()
+                    WHERE id = %s
+                    RETURNING id
+                    """,
+                    (engineer.id, parsed_case_id),
+                ).fetchone()
+                if updated is None:
+                    return None
+                connection.execute(
+                    """
+                    INSERT INTO case_svc.case_actions (id, case_id, action, actor)
+                    VALUES (%s, %s, %s, %s)
+                    """,
+                    (uuid4(), parsed_case_id, f"case.assigned: {engineer.name}", user.id),
+                )
         return self.get(case_id)
 
 

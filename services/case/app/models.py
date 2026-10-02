@@ -22,6 +22,13 @@ class Action(BaseModel):
     created_at: datetime = Field(default_factory=utc_now)
 
 
+class Engineer(BaseModel):
+    id: str
+    name: str
+    role: str
+    availability: str = "available"
+
+
 class Case(BaseModel):
     id: str
     title: str
@@ -29,6 +36,7 @@ class Case(BaseModel):
     priority: str
     status: str
     diagnosis: str | None = None
+    assigned_engineer: Engineer | None = None
     comments: list[Comment] = Field(default_factory=list)
     actions: list[Action] = Field(default_factory=list)
     created_at: datetime
