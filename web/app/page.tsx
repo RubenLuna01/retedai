@@ -1,4 +1,5 @@
-import { CaseCard, type CaseSummary } from "@/components/CaseCard";
+import { type CaseSummary } from "@/components/CaseCard";
+import { CaseList } from "@/components/CaseList";
 import { serviceFetch } from "@/lib/services";
 
 export const dynamic = "force-dynamic";
@@ -21,11 +22,7 @@ export default async function CasesPage() {
         <div><p className="eyebrow">Operations workspace</p><h1>Cases</h1></div>
         <a className="button" href="/cases/new">Create case</a>
       </div>
-      <section className="grid" aria-label="Case list">
-        {cases.length > 0 ? cases.map((item) => <CaseCard key={item.id} item={item} />) : (
-          <div className="empty"><h2>No cases yet</h2><p>Create the first case or load the seed data.</p></div>
-        )}
-      </section>
+      {cases.length > 0 ? <CaseList cases={cases} /> : <div className="empty"><h2>No cases yet</h2><p>Create the first case or load the seed data.</p></div>}
     </>
   );
 }
