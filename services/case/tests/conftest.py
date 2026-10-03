@@ -1,22 +1,21 @@
 """Shared fixtures for the case service tests (SCRUM-61, User Story 1).
 
 Every fixture here exists to keep one test from seeing another test's data.
-``app/db.py`` exposes a module-level ``repository`` singleton and ``app/main.py``
-binds it with ``from .db import repository``, so the patch target is
-``app.main.repository`` and not ``app.db.repository``.
+``app/main.py`` binds the repository singleton with ``from .db import repository``,
+so the patch target is ``app.main.repository``.
 """
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app import main
-from app.db import CaseRepository
+from fakes import MemoryCaseRepository
 
 
 @pytest.fixture
-def repo(monkeypatch) -> CaseRepository:
-    """A fresh, empty repository per test so cases never leak between tests."""
-    fresh = CaseRepository()
+def repo(monkeypatch) -> MemoryCaseRepository:
+    """A fresh, empty in-memory repository per test so cases never leak between tests."""
+    fresh = MemoryCaseRepository()
     monkeypatch.setattr(main, "repository", fresh)
     return fresh
 
@@ -37,16 +36,9 @@ def client(repo, events) -> TestClient:
 
 @pytest.fixture
 def valid_payload() -> dict:
-    """A case that satisfies every rule in the acceptance criteria.
-
-    priority, category and requester_name are not in CreateCaseRequest yet.
-    Pydantic drops unknown fields by default, so this payload is accepted today
-    and stays correct once SCRUM-59 adds them.
-    """
+    """A case that satisfies every rule in the create-case contract."""
     return {
         "title": "VPN disconnects every 10 minutes",
-        "summary": "Remote staff lose VPN on home Wi-Fi since Monday's client update.",
+        "description": "Remote staff lose VPN on home Wi-Fi since Monday's client update.",
         "priority": "high",
-        "category": "network",
-        "requester_name": "Jane Doe",
     }
