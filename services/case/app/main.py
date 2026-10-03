@@ -4,12 +4,12 @@ from uuid import UUID, uuid4
 from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .db import repository
+from .db import AVAILABLE_ENGINEERS, repository
 from .deps import CurrentUser, get_current_user
 from .events import emit_case_created
 from .models import Case, Engineer
 from .schemas import (
-    ApproveCaseRequest, AssignCaseRequest, AssignCaseResponse, AssignEngineerRequest,
+    ApproveCaseRequest, AssignCaseRequest, AssignCaseResponse,
 )
 
 app = FastAPI(title="reTedAI Case Service", version="0.3.0")
@@ -134,6 +134,9 @@ def assign_case(
 ) -> AssignCaseResponse:
     """Persist the current assignee and append an assignment audit action."""
     parsed_case_id = parse_case_id(case_id)
+    engineer = next((item for item in AVAILABLE_ENGINEERS if item.id == payload.assignee_id), None)
+    if engineer is None:
+        raise HTTPException(status_code=422, detail="Assignee is not an available engineer")
 
     with repository._get_pool().connection() as connection:
         with connection.transaction():
@@ -157,7 +160,7 @@ def assign_case(
                 (
                     uuid4(),
                     parsed_case_id,
-                    f"case.assigned: {payload.assignee_id}",
+                    f"case.assigned: {engineer.name}",
                     user.id,
                 ),
             )
@@ -236,18 +239,6 @@ def update_case(
 @app.get("/engineers", response_model=list[Engineer])
 def list_engineers() -> list[Engineer]:
     return repository.engineers()
-
-
-@app.post("/cases/{case_id}/assignment", response_model=Case)
-def assign_engineer(
-    case_id: str,
-    payload: AssignEngineerRequest,
-    user: CurrentUser = Depends(get_current_user),
-) -> Case:
-    item = repository.assign(case_id, payload, user)
-    if item is None:
-        raise HTTPException(status_code=404, detail="Case or engineer not found")
-    return item
 
 
 @app.post("/cases/{case_id}/approve", response_model=Case)

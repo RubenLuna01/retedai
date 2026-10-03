@@ -33,10 +33,10 @@ export function CaseAssignment({ caseId, assignedEngineer }: { caseId: string; a
     setIsSaving(true);
     setMessage("");
     try {
-      const response = await fetch(`/api/cases/${caseId}/assignment`, {
+      const response = await fetch(`/api/cases/${caseId}/assign`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ engineer_id: selectedEngineer }),
+        body: JSON.stringify({ assignee_id: selectedEngineer }),
       });
       if (!response.ok) throw new Error("assignment failed");
       setMessage("Assignment updated.");

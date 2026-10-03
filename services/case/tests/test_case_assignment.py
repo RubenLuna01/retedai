@@ -1,0 +1,193 @@
+"""Unit tests for case assignment (SCRUM-30 Task 5).
+
+Covers POST /cases/{id}/assign, the single assignment route the web UI calls. The database is a
+mock connection, so these run without PostgreSQL. PostgreSQL behaviour is in
+test_case_assignment_integration.py.
+"""
+
+from datetime import datetime, timezone
+from unittest.mock import MagicMock
+from uuid import UUID
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import main
+from app.db import AVAILABLE_ENGINEERS, CaseRepository
+from app.models import Case
+
+CASE_ID = "00000000-0000-0000-0000-000000000077"
+MAYA = AVAILABLE_ENGINEERS[0]
+NOAH = AVAILABLE_ENGINEERS[1]
+
+
+def make_case(engineer=None) -> Case:
+    now = datetime(2026, 9, 28, 12, 0, tzinfo=timezone.utc)
+    return Case(
+        id=CASE_ID,
+        title="Queue backlog",
+        description="The support queue is growing quickly.",
+        priority="high",
+        status="open",
+        assigned_to=engineer.id if engineer else None,
+        assigned_engineer=engineer,
+        created_at=now,
+        updated_at=now,
+    )
+
+
+@pytest.fixture
+def connection() -> MagicMock:
+    mock = MagicMock()
+    mock.execute.return_value.fetchone.return_value = {
+        "assigned_to": MAYA.id,
+        "assigned_at": datetime(2026, 9, 28, 12, 0, tzinfo=timezone.utc),
+    }
+    return mock
+
+
+@pytest.fixture
+def repository(monkeypatch, connection) -> CaseRepository:
+    """The real repository, with its database pool replaced by the mock connection."""
+    repo = CaseRepository()
+    pool = MagicMock()
+    pool.connection.return_value.__enter__.return_value = connection
+    monkeypatch.setattr(repo, "_get_pool", lambda: pool)
+    monkeypatch.setattr(main, "repository", repo)
+    return repo
+
+
+@pytest.fixture
+def client(repository) -> TestClient:
+    return TestClient(main.app)
+
+
+def assign(client, engineer_id: str, case_id: str = CASE_ID):
+    return client.post(
+        f"/cases/{case_id}/assign",
+        json={"assignee_id": engineer_id},
+        headers={"x-user-id": "dispatcher"},
+    )
+
+
+# --- Assigning an available engineer ---
+
+
+def test_available_engineer_can_be_assigned(client, repository, connection, monkeypatch) -> None:
+    monkeypatch.setattr(repository, "get", lambda _: make_case(MAYA))
+
+    response = assign(client, MAYA.id)
+
+    assert response.status_code == 200
+    update_sql, parameters = connection.execute.call_args_list[0].args
+    assert "SET assigned_to = %s, assigned_at = NOW()" in update_sql
+    assert parameters == (MAYA.id, UUID(CASE_ID))
+
+
+def test_assignment_is_recorded_in_the_case_history(client, repository, connection, monkeypatch) -> None:
+    monkeypatch.setattr(repository, "get", lambda _: make_case(MAYA))
+
+    assign(client, MAYA.id)
+
+    audit = connection.execute.call_args_list[1].args[1]
+    assert audit[1:] == (UUID(CASE_ID), f"case.assigned: {MAYA.name}", "dispatcher")
+
+
+def test_response_returns_the_assigned_engineer(client) -> None:
+    body = assign(client, MAYA.id).json()
+
+    assert body["case_id"] == CASE_ID
+    assert body["assigned_to"] == MAYA.id
+    assert body["assigned_by"] == "dispatcher"
+
+
+# --- Reassigning ---
+
+
+def test_case_can_be_reassigned_to_another_engineer(client, repository, connection, monkeypatch) -> None:
+    monkeypatch.setattr(repository, "get", lambda _: make_case(MAYA))
+    assign(client, MAYA.id)
+
+    monkeypatch.setattr(repository, "get", lambda _: make_case(NOAH))
+    connection.execute.return_value.fetchone.return_value = {
+        "assigned_to": NOAH.id,
+        "assigned_at": datetime(2026, 9, 28, 12, 5, tzinfo=timezone.utc),
+    }
+    response = assign(client, NOAH.id)
+
+    assert response.status_code == 200
+    assert response.json()["assigned_to"] == NOAH.id
+    second_update = connection.execute.call_args_list[2].args[1]
+    assert second_update == (NOAH.id, UUID(CASE_ID))
+
+
+# --- Rejected assignments ---
+
+
+@pytest.mark.parametrize("engineer_id", ["nobody", "maya-chen-old", "MAYA-CHEN"])
+def test_nonexistent_engineer_is_rejected_without_touching_the_database(client, connection, engineer_id) -> None:
+    response = assign(client, engineer_id)
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Assignee is not an available engineer"}
+    connection.execute.assert_not_called()
+
+
+@pytest.mark.parametrize("engineer_id", ["", "   "])
+def test_blank_engineer_is_rejected(client, connection, engineer_id) -> None:
+    response = assign(client, engineer_id)
+
+    assert response.status_code == 422
+    connection.execute.assert_not_called()
+
+
+@pytest.mark.parametrize("payload", [{}, {"engineer_id": MAYA.id}, {"assignee_id": None}])
+def test_missing_or_misnamed_engineer_field_is_rejected(client, connection, payload) -> None:
+    response = client.post(f"/cases/{CASE_ID}/assign", json=payload)
+
+    assert response.status_code == 422
+    connection.execute.assert_not_called()
+
+
+def test_unknown_case_returns_404_and_writes_no_history(client, connection) -> None:
+    connection.execute.return_value.fetchone.return_value = None
+
+    response = assign(client, MAYA.id)
+
+    assert response.status_code == 404
+    assert connection.execute.call_count == 1, "the audit insert must not run for a missing case"
+
+
+def test_malformed_case_id_returns_404(client, connection) -> None:
+    response = assign(client, MAYA.id, case_id="not-a-uuid")
+
+    assert response.status_code == 404
+    connection.execute.assert_not_called()
+
+
+# --- Engineer list and retrieval ---
+
+
+def test_available_engineers_are_listed(client) -> None:
+    response = client.get("/engineers")
+
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()] == [item.id for item in AVAILABLE_ENGINEERS]
+
+
+def test_retrieved_case_keeps_its_current_assignment(client, repository, monkeypatch) -> None:
+    monkeypatch.setattr(repository, "get", lambda _: make_case(MAYA))
+
+    body = client.get(f"/cases/{CASE_ID}").json()
+
+    assert body["assigned_engineer"]["id"] == MAYA.id
+
+
+# --- The old /assignment route is removed; /assign is the only assignment route ---
+
+
+def test_old_assignment_route_no_longer_exists(client, connection) -> None:
+    response = client.post(f"/cases/{CASE_ID}/assignment", json={"engineer_id": MAYA.id})
+
+    assert response.status_code == 404
+    connection.execute.assert_not_called()

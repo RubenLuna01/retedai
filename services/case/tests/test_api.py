@@ -116,24 +116,23 @@ def test_list_engineers_and_assign_case() -> None:
     engineer = engineers.json()[0]
 
     assigned = client.post(
-        f"/cases/{case_id}/assignment",
-        json={"engineer_id": engineer["id"]},
+        f"/cases/{case_id}/assign",
+        json={"assignee_id": engineer["id"]},
         headers={"x-user-id": "dispatcher", "x-user-role": "analyst"},
     )
     assert assigned.status_code == 200
-    assert assigned.json()["assigned_engineer"]["id"] == engineer["id"]
+    assert assigned.json()["assigned_to"] == engineer["id"]
     retrieved = client.get(f"/cases/{case_id}")
     assert retrieved.json()["assigned_engineer"]["id"] == engineer["id"]
 
 
 def test_assignment_rejects_unknown_engineer() -> None:
     response = client.post(
-        "/cases/00000000-0000-0000-0000-000000000001/assignment",
-        json={"engineer_id": "missing-engineer"},
+        "/cases/00000000-0000-0000-0000-000000000001/assign",
+        json={"assignee_id": "missing-engineer"},
         headers={"x-user-id": "dispatcher", "x-user-role": "analyst"},
     )
-    assert response.status_code == 404
-
+    assert response.status_code == 422
 
 def test_list_engineers() -> None:
     response = client.get("/engineers")
@@ -141,18 +140,18 @@ def test_list_engineers() -> None:
     assert len(response.json()) == 3
 
 
-@pytest.mark.parametrize("endpoint,payload", [
-    ("assign", {"engineer_id": "maya-chen"}),
-    ("assignment", {"assignee_id": "maya-chen"}),
-    ("assignment", {"engineer_id": "   "}),
+@pytest.mark.parametrize("payload", [
+    {"engineer_id": "maya-chen"},
+    {"assignee_id": "   "},
+    {},
 ])
-def test_assignment_request_contracts(endpoint, payload) -> None:
-    response = client.post(f"/cases/invalid-id/{endpoint}", json=payload)
+def test_assignment_request_contracts(payload) -> None:
+    response = client.post("/cases/invalid-id/assign", json=payload)
     assert response.status_code == 422
 
 
 def test_assignment_rejects_invalid_case_id() -> None:
-    response = client.post("/cases/invalid-id/assignment", json={"engineer_id": "maya-chen"})
+    response = client.post("/cases/invalid-id/assign", json={"assignee_id": "maya-chen"})
     assert response.status_code == 404
 
 
@@ -161,8 +160,7 @@ def test_engineer_assignment_uses_database_transaction(monkeypatch, case_exists)
     from datetime import datetime, timezone
     from unittest.mock import MagicMock
     from app import main
-    from app.db import AVAILABLE_ENGINEERS, CaseRepository
-    from app.models import Case
+    from app.db import CaseRepository
 
     repository = CaseRepository()
     connection = MagicMock()
@@ -170,19 +168,14 @@ def test_engineer_assignment_uses_database_transaction(monkeypatch, case_exists)
     pool.connection.return_value.__enter__.return_value = connection
     monkeypatch.setattr(repository, "_get_pool", lambda: pool)
     case_id = "00000000-0000-0000-0000-000000000001"
+    assigned_at = datetime.now(timezone.utc)
     connection.execute.return_value.fetchone.return_value = (
-        {"id": UUID(case_id)} if case_exists else None
+        {"assigned_to": "maya-chen", "assigned_at": assigned_at} if case_exists else None
     )
-    item = Case(
-        id=case_id, title="Queue backlog", description="Support queue is growing.",
-        priority="high", status="open", assigned_engineer=AVAILABLE_ENGINEERS[0],
-        created_at=datetime.now(timezone.utc), updated_at=datetime.now(timezone.utc),
-    )
-    monkeypatch.setattr(repository, "get", lambda _: item)
     monkeypatch.setattr(main, "repository", repository)
 
     response = client.post(
-        f"/cases/{case_id}/assignment", json={"engineer_id": "maya-chen"},
+        f"/cases/{case_id}/assign", json={"assignee_id": "maya-chen"},
         headers={"x-user-id": "dispatcher"},
     )
 
@@ -191,10 +184,8 @@ def test_engineer_assignment_uses_database_transaction(monkeypatch, case_exists)
     calls = connection.execute.call_args_list
     assert calls[0].args[1] == ("maya-chen", UUID(case_id))
     if case_exists:
-        assert response.json()["assigned_engineer"]["id"] == "maya-chen"
-        assert calls[1].args[1][1:] == (
-            UUID(case_id), "case.assigned: Maya Chen", "dispatcher"
-        )
+        assert response.json()["assigned_to"] == "maya-chen"
+        assert calls[1].args[1][1:] == (UUID(case_id), "case.assigned: Maya Chen", "dispatcher")
     else:
         assert len(calls) == 1
 
