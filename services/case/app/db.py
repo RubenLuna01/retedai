@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import os
 from uuid import UUID, uuid4
 
@@ -39,6 +41,8 @@ class CaseRepository:
             priority=row["priority"],
             status=row["status"],
             diagnosis=row["diagnosis"],
+            assigned_to=row.get("assigned_to"),
+            assigned_at=row.get("assigned_at"),
             assigned_engineer=next(
                 (engineer for engineer in AVAILABLE_ENGINEERS
                  if engineer.id == row.get("assigned_to")), None
@@ -71,7 +75,7 @@ class CaseRepository:
             params.append(priority)
 
         query = """
-            SELECT id, title, description, priority, status, diagnosis, assigned_to, created_at, updated_at
+            SELECT id, title, description, priority, status, diagnosis, assigned_to, assigned_at, created_at, updated_at
             FROM case_svc.cases
         """
         if conditions:
@@ -102,7 +106,7 @@ class CaseRepository:
         with self._get_pool().connection() as connection:
             row = connection.execute(
                 """
-                SELECT id, title, description, priority, status, diagnosis, assigned_to, created_at, updated_at
+                SELECT id, title, description, priority, status, diagnosis, assigned_to, assigned_at, created_at, updated_at
                 FROM case_svc.cases
                 WHERE id = %s
                 """,
