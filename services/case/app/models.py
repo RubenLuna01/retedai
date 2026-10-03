@@ -36,6 +36,8 @@ class Case(BaseModel):
     priority: str
     status: str
     diagnosis: str | None = None
+    assigned_to: str | None = None
+    assigned_at: datetime | None = None
     assigned_engineer: Engineer | None = None
     comments: list[Comment] = Field(default_factory=list)
     actions: list[Action] = Field(default_factory=list)
