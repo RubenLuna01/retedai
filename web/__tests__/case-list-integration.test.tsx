@@ -53,3 +53,36 @@ it.each([
   expect(screen.queryByText("No cases yet")).not.toBeInTheDocument();
   expect(screen.getByRole("alert")).not.toHaveTextContent(/internal|private/);
 });
+
+const rankedCases = [
+  { id: "case-3", title: "Database outage", description: "Checkout is failing", status: "open", priority: "critical", assigned_engineer: { id: "maya-chen", name: "Maya Chen" }, created_at: "2026-09-29T12:00:00Z" },
+  { id: "case-4", title: "Printer jam", description: "Tray two is stuck", status: "open", priority: "low", assigned_engineer: null, created_at: "2026-09-26T12:00:00Z" },
+];
+
+it("shows each case's priority and assignee, or Unassigned when nobody owns it", async () => {
+  vi.mocked(serviceFetch).mockResolvedValue(Response.json(rankedCases));
+  render(await CasesPage());
+
+  const [outage, jam] = screen.getAllByRole("article");
+  expect(outage).toHaveTextContent("critical");
+  expect(outage).toHaveTextContent("Assigned to Maya Chen");
+  expect(jam).toHaveTextContent("low");
+  expect(jam).toHaveTextContent("Unassigned");
+});
+
+it("filters by priority and combines with the status filter", async () => {
+  vi.mocked(serviceFetch).mockResolvedValue(Response.json(rankedCases));
+  render(await CasesPage());
+  const user = userEvent.setup();
+
+  await user.selectOptions(screen.getByLabelText("Priority"), "critical");
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  expect(screen.getByText("Database outage")).toBeInTheDocument();
+  expect(screen.queryByText("Printer jam")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("tab", { name: /resolved/i }));
+  expect(screen.getByText("No matching cases")).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Reset filters" }));
+  expect(screen.getAllByRole("article")).toHaveLength(2);
+});

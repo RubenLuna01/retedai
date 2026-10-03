@@ -2,27 +2,18 @@
 
 The acceptance criteria these test names refer to:
 
-AC1  The engineer can enter a title, a summary, a priority and the other
-     required case information.
+AC1  The engineer can enter a title, a description, and a priority.
 AC2  A case cannot be created when a required field is missing or invalid.
 AC3  Creating a case generates a unique case ID.
 AC4  The case is stored and can be retrieved afterwards.
 AC5  A confirmation is displayed after a successful create. Covered in
      web/__tests__/create-case.test.tsx, not here: it is form behaviour.
-
-Tests marked PENDING_59 describe behaviour the team has agreed but Dipesh has
-not built yet. They are strict xfails: they pass today because the feature is
-missing, and the day it lands the suite reports XPASS(strict) and goes red.
-That is the signal to delete the marker, so an agreed rule cannot be shipped
-untested by accident.
 """
 
 from datetime import datetime
 from uuid import UUID
 
 import pytest
-
-PENDING_59 = pytest.mark.xfail(strict=True, reason="SCRUM-59: not implemented yet")
 
 
 def errors_for(response, field: str) -> list:
@@ -34,7 +25,7 @@ def parse_time(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
-# --- AC1: the engineer can enter title, summary, priority and other info ---
+# --- AC1: the engineer can enter title, description and priority ---
 
 
 def test_ac1_valid_case_is_created(client, valid_payload):
@@ -43,30 +34,21 @@ def test_ac1_valid_case_is_created(client, valid_payload):
     assert response.status_code == 201
     body = response.json()
     assert body["title"] == valid_payload["title"]
-    assert body["summary"] == valid_payload["summary"]
+    assert body["description"] == valid_payload["description"]
+    assert body["priority"] == valid_payload["priority"]
 
 
-@PENDING_59
-@pytest.mark.parametrize("field", ["priority", "category", "requester_name"])
-def test_ac1_new_fields_are_saved_and_returned(client, valid_payload, field):
-    body = client.post("/cases", json=valid_payload).json()
+@pytest.mark.parametrize("priority", ["low", "medium", "high", "critical"])
+def test_ac1_every_allowed_priority_is_accepted(client, valid_payload, priority):
+    valid_payload["priority"] = priority
 
-    assert body[field] == valid_payload[field]
+    assert client.post("/cases", json=valid_payload).status_code == 201
 
 
 # --- AC2: missing or invalid required fields are rejected ---
 
 
-REQUIRED_FIELDS = [
-    "title",
-    "summary",
-    pytest.param("priority", marks=PENDING_59),
-    pytest.param("category", marks=PENDING_59),
-    pytest.param("requester_name", marks=PENDING_59),
-]
-
-
-@pytest.mark.parametrize("field", REQUIRED_FIELDS)
+@pytest.mark.parametrize("field", ["title", "description", "priority"])
 def test_ac2_missing_required_field_is_rejected(client, repo, events, valid_payload, field):
     del valid_payload[field]
 
@@ -82,16 +64,12 @@ INVALID_VALUES = [
     pytest.param("title", "ab", id="title-too-short"),
     pytest.param("title", "x" * 161, id="title-too-long"),
     pytest.param("title", 123, id="title-not-text"),
-    pytest.param("summary", "too short", id="summary-too-short"),
-    pytest.param("summary", "x" * 5001, id="summary-too-long"),
-    pytest.param("summary", 123, id="summary-not-text"),
-    # min_length=3 counts "   " as three valid characters, so a whitespace-only
-    # title is accepted today. That is a real bug, not a test artefact.
-    pytest.param("title", "   ", id="title-whitespace-only", marks=PENDING_59),
-    pytest.param("summary", " " * 12, id="summary-whitespace-only", marks=PENDING_59),
-    pytest.param("priority", "urgent", id="priority-not-allowed", marks=PENDING_59),
-    pytest.param("category", "printer", id="category-not-allowed", marks=PENDING_59),
-    pytest.param("requester_name", "", id="requester-name-empty", marks=PENDING_59),
+    pytest.param("title", "   ", id="title-whitespace-only"),
+    pytest.param("description", "too short", id="description-too-short"),
+    pytest.param("description", "x" * 5001, id="description-too-long"),
+    pytest.param("description", 123, id="description-not-text"),
+    pytest.param("description", " " * 12, id="description-whitespace-only"),
+    pytest.param("priority", "urgent", id="priority-not-allowed"),
 ]
 
 
@@ -112,21 +90,24 @@ def test_ac2_empty_body_is_rejected(client, repo, events):
 
     assert response.status_code == 422
     assert errors_for(response, "title")
-    assert errors_for(response, "summary")
+    assert errors_for(response, "description")
+    assert errors_for(response, "priority")
     assert repo.list() == []
     assert events == []
 
 
-@PENDING_59
 @pytest.mark.parametrize(
     ("field", "value"),
     [("id", "my-own-id"), ("status", "closed"), ("created_at", "2020-01-01T00:00:00Z")],
 )
-def test_ac2_server_owned_fields_cannot_be_sent(client, valid_payload, field, value):
-    """Needs extra="forbid" on CreateCaseRequest; extras are silently dropped today."""
+def test_ac2_server_owned_fields_cannot_be_sent(client, repo, valid_payload, field, value):
+    """Server-owned fields are rejected, not silently dropped (extra="forbid")."""
     valid_payload[field] = value
 
-    assert client.post("/cases", json=valid_payload).status_code == 422
+    response = client.post("/cases", json=valid_payload)
+
+    assert response.status_code == 422
+    assert repo.list() == []
 
 
 # --- AC3: creating a case generates a unique ID ---
@@ -171,7 +152,7 @@ def test_ac4_new_case_starts_open_with_timestamps(client, valid_payload):
 
 
 def test_ac4_unknown_case_returns_404(client):
-    response = client.get("/cases/does-not-exist")
+    response = client.get("/cases/00000000-0000-0000-0000-0000000000ff")
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Case not found"}

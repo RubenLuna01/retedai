@@ -5,6 +5,8 @@ export type CaseSummary = {
   title: string;
   description: string;
   status: string;
+  priority?: string;
+  assigned_engineer?: { id: string; name: string } | null;
   created_at?: string;
 };
 
