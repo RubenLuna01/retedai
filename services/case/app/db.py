@@ -9,7 +9,7 @@ from psycopg_pool import ConnectionPool
 
 from .deps import CurrentUser
 from .models import Action, Case, Engineer
-from .schemas import ApproveCaseRequest, AssignEngineerRequest, CreateCaseRequest
+from .schemas import ApproveCaseRequest, CreateCaseRequest
 
 
 AVAILABLE_ENGINEERS = [
@@ -225,42 +225,6 @@ class CaseRepository:
                     ),
                 )
 
-        return self.get(case_id)
-
-    def assign(
-        self,
-        case_id: str,
-        payload: AssignEngineerRequest,
-        user: CurrentUser,
-    ) -> Case | None:
-        engineer = next((item for item in AVAILABLE_ENGINEERS if item.id == payload.engineer_id), None)
-        if engineer is None:
-            return None
-        try:
-            parsed_case_id = UUID(case_id)
-        except ValueError:
-            return None
-
-        with self._get_pool().connection() as connection:
-            with connection.transaction():
-                updated = connection.execute(
-                    """
-                    UPDATE case_svc.cases
-                    SET assigned_to = %s, assigned_at = NOW(), updated_at = NOW()
-                    WHERE id = %s
-                    RETURNING id
-                    """,
-                    (engineer.id, parsed_case_id),
-                ).fetchone()
-                if updated is None:
-                    return None
-                connection.execute(
-                    """
-                    INSERT INTO case_svc.case_actions (id, case_id, action, actor)
-                    VALUES (%s, %s, %s, %s)
-                    """,
-                    (uuid4(), parsed_case_id, f"case.assigned: {engineer.name}", user.id),
-                )
         return self.get(case_id)
 
 
