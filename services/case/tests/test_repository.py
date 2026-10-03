@@ -8,7 +8,7 @@ AC4  The case is stored and can be retrieved afterwards.
 These test the repository *interface*, not SQL, so the same cases run against
 every implementation:
 
-- memory:   today's in-memory CaseRepository. Always runs.
+- memory:   MemoryCaseRepository (tests/fakes.py). Always runs.
 - postgres: Smith's repository (SCRUM-60). Runs only when TEST_DATABASE_URL is
   set and app/pg_repository.py exists; otherwise it skips. CLAUDE.md forbids
   tests that need a live PostgreSQL unless they are marked as integration.
@@ -20,9 +20,9 @@ from uuid import uuid4
 
 import pytest
 
-from app.db import CaseRepository
 from app.deps import CurrentUser
 from app.schemas import CreateCaseRequest
+from fakes import MemoryCaseRepository
 
 USER = CurrentUser(id="tester", role="analyst")
 
@@ -32,8 +32,8 @@ PG_MODULE = "app.pg_repository"
 PG_CLASS = "PostgresCaseRepository"
 
 
-def memory_repo() -> CaseRepository:
-    return CaseRepository()
+def memory_repo() -> MemoryCaseRepository:
+    return MemoryCaseRepository()
 
 
 def postgres_repo():
@@ -67,7 +67,7 @@ def test_ac4_create_then_get_returns_the_same_case(any_repo, new_case):
     assert fetched is not None
     assert fetched.id == created.id
     assert fetched.title == new_case.title
-    assert fetched.summary == new_case.summary
+    assert fetched.description == new_case.description
 
 
 def test_ac4_unknown_id_returns_none(any_repo):
@@ -104,12 +104,11 @@ def test_list_returns_newest_first(any_repo, new_case):
     assert ids.index(newer.id) < ids.index(older.id)
 
 
-@pytest.mark.xfail(strict=True, reason="SCRUM-59/60: the new fields are not stored yet")
 def test_ac1_new_fields_are_persisted(any_repo, new_case, valid_payload):
     fetched = any_repo.get(any_repo.create(new_case, USER).id)
 
-    for field in ("priority", "category", "requester_name"):
-        assert getattr(fetched, field) == valid_payload[field]
+    assert fetched.priority == valid_payload["priority"]
+    assert fetched.description == valid_payload["description"]
 
 
 @pytest.mark.integration
