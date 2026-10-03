@@ -27,7 +27,7 @@ Development tokens are intentionally local and in memory. Production authenticat
 - `GET /cases/{id}` — case detail or `404`.
 - `PATCH /cases/{id}` — partial update of `title`, `description`, `priority`, or `status`; returns `200` with the complete case, including `updated_at`. At least one field is required; null and unknown fields are rejected. See [case update workflow](case-update-workflow.md) for validation, examples, and proposed status/authorization rules that are not yet enforced.
 - `POST /cases/{id}/assign` — `{ "assignee_id": string }`; persists the assignee, assignment time, and audit action; returns `case_id`, `assigned_to`, `assigned_at`, and `assigned_by`.
-- `POST /cases/{id}/assignment` — `{ "engineer_id": string }`; assigns an engineer from the demo roster and returns the complete case. Both assignment routes replace the current assignment when reassigning.
+- `POST /cases/{id}/assign` — `{ "assignee_id": string }`; assigns an engineer from the roster, replacing any current assignment. Returns `200` with `{ "case_id", "assigned_to", "assigned_at", "assigned_by" }`. Returns `404` if the case does not exist and `422` if the assignee is missing or not an available engineer.
 - `POST /cases/{id}/approve` — `{ "note": string }`; requires `x-user-role: approver|admin` and returns the approved case.
 
 Case detail and list responses include `assigned_to` (the stored engineer ID) and `assigned_at` (the latest assignment timestamp); both are `null` for a case that has never been assigned. The existing `assigned_engineer` field supplies display details when the ID matches the demo roster. If it does not match, `assigned_engineer` is `null`, but the stored ID and timestamp are still returned.
