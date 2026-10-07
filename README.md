@@ -8,6 +8,10 @@
 * [General Information](#general-information)
 * [Technologies Used](#technologies-used)
 * [Features](#features)
+* [Sprint 1 Review and Demo](#sprint-1-review-and-demo)
+  * [Burn-Up Chart](#burn-up-chart)
+  * [Contributions](#contributions)
+  * [Next Steps (Sprint 2)](#next-steps-sprint-2)
 
 
 ## Description
@@ -130,3 +134,99 @@ Support engineers use this feature to securely access ReTedAI.
 **User Stories:**
 
 - **Story 10:** As a support engineer, I would like to securely log into ReTedAI so that I can access the support tools according to my assigned permissions.
+
+
+## Sprint 1 Review and Demo
+
+**Sprint duration:** September 21 – October 2, 2026 &nbsp;·&nbsp; **Demo branch:** `dev`
+
+Sprint 1 delivered the Case Management foundation of ReTedAI: creating, listing, updating, and assigning support cases, with automated tests across the stack and CI running on Bitbucket Pipelines. Every task was worked on a branch named after its Jira task, reviewed through a Bitbucket pull request, merged into the `case` area branch, and promoted to the demo branch `dev` through [pull request #26 — SPRINT 1 (Merge) - Team Luna](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/26). All 22 Sprint 1 tasks are marked **Done** in Jira.
+
+### Burn-Up Chart
+
+![Sprint 1 Burn-Up Chart](./docs/Sprint_1.png)
+
+The burn-up chart (SCRUM Sprint 1, 57 story points of scope) shows completed work rising in steady increments from September 23 through October 2 rather than in a single late spike, with commits spread across the sprint and tracking close to the ideal burn rate.
+
+### Contributions
+
+Each task below links to its Jira issue and to the Bitbucket pull request where it was reviewed and merged. A few tasks were merged through stacked task branches without a standalone pull request; those link directly to their commit on the demo branch.
+
+#### Smith Chakradhar
+
+> Database and PostgreSQL persistence for the case service, plus the case-assignment data design.
+
+- **SCRUM-26 — Task 1: Design the Case Assignment Workflow and Data Requirements**  
+  Jira: [SCRUM-26](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-26) &nbsp;·&nbsp; Pull Request: [#16](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/16)
+- **SCRUM-19 — Task 3: Implement PostgreSQL Persistence for Case Updates**  
+  Jira: [SCRUM-19](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-19) &nbsp;·&nbsp; Pull Request: [#15](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/15)
+- **SCRUM-60 — Task 4: Create the PostgreSQL Database Structure for Support Cases**  
+  Jira: [SCRUM-60](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-60) &nbsp;·&nbsp; Pull Request: [#2](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/2)
+- **SCRUM-65 — Task 4: Implement PostgreSQL Queries to Retrieve and Filter Cases**  
+  Jira: [SCRUM-65](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-65) &nbsp;·&nbsp; Pull Request: [#14](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/14)
+
+#### Widyane Kasbi
+
+> React frontend — UI design and interfaces for creating, listing, updating, and assigning cases.
+
+- **SCRUM-57 — Task 1: Design the Create-Case UI and User Flow (React.js)**  
+  Jira: [SCRUM-57](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-57) &nbsp;·&nbsp; Pull Request: [#1](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/1)
+- **SCRUM-62 — Task 1: Design the Case-List Interface and Interaction Flow**  
+  Jira: [SCRUM-62](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-62) &nbsp;·&nbsp; Pull Request: [#19](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/19)
+- **SCRUM-20 — Task 4: Implement the React Case Update Interface**  
+  Jira: [SCRUM-20](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-20) &nbsp;·&nbsp; Pull Request: [#20](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/20)
+- **SCRUM-29 — Task 4: Implement the React Case Assignment Interface**  
+  Jira: [SCRUM-29](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-29) &nbsp;·&nbsp; Pull Request: [#18](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/18)
+
+#### Ruben Luna Tienda
+
+> Case workflow design and the frontend–backend integration for case creation, listing, and assignment storage.
+
+- **SCRUM-17 — Task 1: Re-evaluate the Case Update Workflow and Validation Rules**  
+  Jira: [SCRUM-17](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-17) &nbsp;·&nbsp; Pull Request: [#21](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/21)
+- **SCRUM-58 — Task 2: Implement the Create Case Form and Connect it to the Backend API**  
+  Jira: [SCRUM-58](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-58) &nbsp;·&nbsp; Pull Request: [#4](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/4)
+- **SCRUM-63 — Task 2: Implement the Case List and Connect it to the Case-List API**  
+  Jira: [SCRUM-63](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-63) &nbsp;·&nbsp; Pull Request: [#17](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/17)
+- **SCRUM-28 — Task 3: Implement PostgreSQL Storage for Case Assignment**  
+  Jira: [SCRUM-28](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-28) &nbsp;·&nbsp; Pull Request: [#22](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/22)
+
+#### Diwas Pandit
+
+> Automated testing across the React frontend and FastAPI/PostgreSQL backend, plus migrating CI to Bitbucket Pipelines.
+
+- **SCRUM-21 — Task 5: Create Unit Tests for the Case Update Feature**  
+  Jira: [SCRUM-21](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-21) &nbsp;·&nbsp; Pull Request: [#23](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/23)
+- **SCRUM-30 — Task 5: Create Unit Tests for the Case Assignment Feature**  
+  Jira: [SCRUM-30](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-30) &nbsp;·&nbsp; Pull Request: [#24](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/24)
+- **SCRUM-61 — Task 5: Create Automated Unit Tests for the Create Case Feature**  
+  Jira: [SCRUM-61](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-61) &nbsp;·&nbsp; Pull Request: [#6](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/6)
+- **SCRUM-66 — Task 5: Automated Tests for Case Retrieval, Filtering, Permissions, and Case-List UI**  
+  Jira: [SCRUM-66](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-66) &nbsp;·&nbsp; Commit: [`57598ad`](https://bitbucket.org/cs3398-luna-f26/retedai/commits/57598ad)
+- **SCRUM-67 — Task 6: Add Frontend Unit Tests for the Create Case Form**  
+  Jira: [SCRUM-67](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-67) &nbsp;·&nbsp; Pull Request: [#5](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/5)
+- **SCRUM-68 — Migrate CI from GitHub Actions to Bitbucket Pipelines**  
+  Jira: [SCRUM-68](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-68) &nbsp;·&nbsp; Pull Request: [#25](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/25)
+
+#### Dipesh Pandit
+
+> FastAPI backend endpoints for case update, assignment, creation, and retrieval.
+
+- **SCRUM-18 — Task 2: Implement the FastAPI Case Update Endpoint**  
+  Jira: [SCRUM-18](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-18) &nbsp;·&nbsp; Commit: [`c235727`](https://bitbucket.org/cs3398-luna-f26/retedai/commits/c235727)
+- **SCRUM-27 — Task 2: Implement the FastAPI Case Assignment Endpoint**  
+  Jira: [SCRUM-27](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-27) &nbsp;·&nbsp; Pull Request: [#7](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/7)
+- **SCRUM-59 — Task 3: Implement the FastAPI Create-Case Endpoint**  
+  Jira: [SCRUM-59](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-59) &nbsp;·&nbsp; Commit: [`a20be5a`](https://bitbucket.org/cs3398-luna-f26/retedai/commits/a20be5a)
+- **SCRUM-64 — Task 3: Implement the FastAPI Case-Retrieval Endpoint with Filtering**  
+  Jira: [SCRUM-64](https://cs3398-luna-f26.atlassian.net/browse/SCRUM-64) &nbsp;·&nbsp; Pull Request: [#3](https://bitbucket.org/cs3398-luna-f26/retedai/pull-requests/3)
+
+### Next Steps (Sprint 2)
+
+Building on the Case Management foundation, Sprint 2 moves into AI case analysis, knowledge search, and authentication, and begins replacing the in-memory development repositories with real persistence.
+
+- **Smith Chakradhar:** Replace the in-memory case repository with PostgreSQL persistence behind the existing interfaces, and stand up the knowledge-service schema with pgvector for embeddings.
+- **Widyane Kasbi:** Build the React UI for AI case analysis (submitting a case and reviewing recommendations) and for knowledge search, and design the authentication/login flow.
+- **Ruben Luna Tienda:** Implement case comments and the action approval workflow, and wire the case views to the knowledge-search results.
+- **Diwas Pandit:** Extend automated test coverage to the AI and knowledge services, and add end-to-end smoke tests through the Kong gateway.
+- **Dipesh Pandit:** Build the FastAPI endpoints for the AI service (retrieval orchestration and provider calls) and the knowledge service (document ingestion and hybrid search).
