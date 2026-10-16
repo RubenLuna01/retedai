@@ -71,7 +71,7 @@ services:
     environment:
       AUTH_MODE: ${AUTH_MODE:-development}
       DATABASE_URL: postgresql://${POSTGRES_USER:-retedai}:${POSTGRES_PASSWORD:-retedai}@db:5432/${POSTGRES_DB:-retedai}
-      KEYCLOAK_URL: ${KEYCLOAK_URL:-}
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-http://keycloak:8080}
       KEYCLOAK_REALM: ${KEYCLOAK_REALM:-retedai}
       KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-retedai-web}
     depends_on:
@@ -158,6 +158,38 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.7
+    # start-dev is a development seam: plain HTTP and relaxed caching.
+    # --import-realm loads db/keycloak/*.json once; it skips realms that exist.
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://db:5432/keycloak
+      KC_DB_USERNAME: ${POSTGRES_USER:-retedai}
+      KC_DB_PASSWORD: ${POSTGRES_PASSWORD:-retedai}
+      # Browsers and services see the same token issuer; services may still
+      # reach Keycloak on the internal keycloak:8080 address.
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT:-8180}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+    ports:
+      - "${KEYCLOAK_PORT:-8180}:8080"
+    volumes:
+      - ./db/keycloak:/opt/keycloak/data/import:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
 
   db:
     image: pgvector/pgvector:pg16
