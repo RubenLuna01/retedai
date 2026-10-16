@@ -1,6 +1,31 @@
 import os
 
 import httpx
+from openai import AsyncOpenAI, OpenAIError
+from pydantic import ValidationError
+
+from .prompts import SYSTEM_PROMPT
+from .schemas import AnalysisResult, Recommendation
+
+OPENAI_TIMEOUT_SECONDS = 30
+OPENAI_MAX_RETRIES = 1
+
+LOCAL_ANALYSIS = AnalysisResult(
+    causes=[
+        "A recent deployment or configuration change",
+        "Resource exhaustion on an affected service or its database",
+        "A failing upstream dependency",
+    ],
+    recommendations=[
+        Recommendation(step=1, text="Review deployments and configuration changes made shortly before the issue began."),
+        Recommendation(step=2, text="Check CPU, memory, connection and error-rate metrics for the affected services."),
+        Recommendation(step=3, text="Follow the matched runbooks and confirm each finding before approving remediation."),
+    ],
+)
+
+
+class AnalysisProviderError(Exception):
+    pass
 
 
 async def call_llm(prompt: str) -> str:
@@ -37,3 +62,30 @@ async def call_llm(prompt: str) -> str:
             return response.json()["choices"][0]["message"]["content"]
 
     return "Local fallback: review the matched runbooks, verify recent changes, and collect service metrics before approving remediation."
+
+
+async def call_openai_analysis(prompt: str) -> tuple[AnalysisResult, str]:
+    """Return a validated analysis and the name of the model that produced it."""
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        return LOCAL_ANALYSIS, "local"
+
+    model = os.getenv("OPENAI_MODEL", "gpt-5-mini")
+    try:
+        async with AsyncOpenAI(
+            api_key=api_key,
+            timeout=OPENAI_TIMEOUT_SECONDS,
+            max_retries=OPENAI_MAX_RETRIES,
+        ) as client:
+            response = await client.responses.parse(
+                model=model,
+                instructions=SYSTEM_PROMPT,
+                input=prompt,
+                text_format=AnalysisResult,
+            )
+    except (OpenAIError, ValidationError) as error:
+        raise AnalysisProviderError(str(error)) from error
+
+    if response.output_parsed is None:
+        raise AnalysisProviderError("OpenAI returned no analysis")
+    return response.output_parsed, model
