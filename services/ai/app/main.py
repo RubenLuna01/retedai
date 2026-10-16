@@ -1,9 +1,17 @@
-from fastapi import FastAPI
+import logging
+from uuid import UUID
+
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from .rag import diagnose
+from .case_client import CaseNotFound, CaseServiceUnavailable
+from .llm import AnalysisProviderError
+from .rag import analyze_case, diagnose
+from .schemas import AnalysisResponse
 
-app = FastAPI(title="reTedAI AI Service", version="0.2.0")
+logger = logging.getLogger(__name__)
+
+app = FastAPI(title="reTedAI AI Service", version="0.3.0")
 
 
 class DiagnoseRequest(BaseModel):
@@ -35,3 +43,35 @@ async def create_diagnosis(payload: DiagnoseRequest) -> DiagnoseResponse:
         diagnosis=diagnosis,
         sources=sources,
     )
+
+
+@app.post(
+    "/cases/{case_id}/analyze",
+    response_model=AnalysisResponse,
+    summary="Analyze a support case with AI",
+    response_description="Possible causes and numbered troubleshooting steps",
+    responses={
+        404: {"description": "Case not found"},
+        502: {"description": "The AI provider failed or returned an invalid analysis"},
+        503: {"description": "The Case service is unavailable"},
+    },
+)
+async def create_case_analysis(case_id: str) -> AnalysisResponse:
+    """Read the case, gather knowledge context, and return a structured analysis."""
+    try:
+        parsed_case_id = UUID(case_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail="Case not found") from error
+
+    try:
+        return await analyze_case(parsed_case_id)
+    except CaseNotFound as error:
+        raise HTTPException(status_code=404, detail="Case not found") from error
+    except CaseServiceUnavailable as error:
+        logger.warning("Case service unavailable for case %s: %s", parsed_case_id, error)
+        raise HTTPException(status_code=503, detail="Case service is unavailable") from error
+    except AnalysisProviderError as error:
+        logger.warning("AI analysis failed for case %s: %s", parsed_case_id, error)
+        raise HTTPException(
+            status_code=502, detail="AI analysis is currently unavailable"
+        ) from error
