@@ -69,11 +69,11 @@ services:
     ports:
       - "8005:8005"
     environment:
-      AUTH_MODE: ${AUTH_MODE:-development}
       DATABASE_URL: postgresql://${POSTGRES_USER:-retedai}:${POSTGRES_PASSWORD:-retedai}@db:5432/${POSTGRES_DB:-retedai}
       KEYCLOAK_URL: ${KEYCLOAK_URL:-http://keycloak:8080}
       KEYCLOAK_REALM: ${KEYCLOAK_REALM:-retedai}
       KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-retedai-web}
+      KEYCLOAK_ISSUER: http://localhost:${KEYCLOAK_PORT:-8180}/realms/${KEYCLOAK_REALM:-retedai}
     depends_on:
       db:
         condition: service_healthy
@@ -91,6 +91,10 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-retedai}:${POSTGRES_PASSWORD:-retedai}@db:5432/${POSTGRES_DB:-retedai}
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://guest:guest@rabbitmq:5672/}
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-http://keycloak:8080}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-retedai}
+      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-retedai-web}
+      KEYCLOAK_ISSUER: http://localhost:${KEYCLOAK_PORT:-8180}/realms/${KEYCLOAK_REALM:-retedai}
     depends_on:
       db:
         condition: service_healthy
@@ -111,6 +115,10 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-retedai}:${POSTGRES_PASSWORD:-retedai}@db:5432/${POSTGRES_DB:-retedai}
       CASE_SERVICE_URL: http://case:8001
       KNOWLEDGE_SERVICE_URL: http://knowledge:8003
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-http://keycloak:8080}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-retedai}
+      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-retedai-web}
+      KEYCLOAK_ISSUER: http://localhost:${KEYCLOAK_PORT:-8180}/realms/${KEYCLOAK_REALM:-retedai}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-5}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
@@ -133,6 +141,10 @@ services:
       - "8003:8003"
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-retedai}:${POSTGRES_PASSWORD:-retedai}@db:5432/${POSTGRES_DB:-retedai}
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-http://keycloak:8080}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-retedai}
+      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-retedai-web}
+      KEYCLOAK_ISSUER: http://localhost:${KEYCLOAK_PORT:-8180}/realms/${KEYCLOAK_REALM:-retedai}
     depends_on:
       db:
         condition: service_healthy

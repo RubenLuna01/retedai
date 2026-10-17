@@ -6,7 +6,7 @@ Read this file before editing, running, testing, committing, or proposing change
 
 - `gateway/kong.yml` is the production-like public routing boundary. Kong runs DB-less and exposes the application on port 8080.
 - `web/` is a Next.js 16 TypeScript App Router application. Its `app/api/` route handlers are a direct-port development fallback, not the primary Compose gateway.
-- `services/auth/` owns development sessions and the future Keycloak token-verification boundary. Development tokens must never become a production authentication mechanism.
+- `services/auth/` owns `GET /auth/me` and the shared Keycloak token verifier `app/auth.py`, which is copied unchanged into case, ai, and knowledge. There are no development tokens or authentication bypasses.
 - `services/case/` owns case state, comments, actions, approval, and the future RabbitMQ publisher.
 - `services/ai/` owns retrieval orchestration, prompts, and Anthropic/OpenAI calls. It has no database.
 - `services/knowledge/` owns documents, chunks, embeddings, and hybrid search.
@@ -112,7 +112,7 @@ New endpoints require success, validation, authorization, and not-found tests wh
 
 For Next.js, keep Server Components as the default, use `"use client"` only for browser interaction, await dynamic `params`, and keep backend credentials in server-only variables. Browser code must use relative `/api/...` paths: Kong handles them in Compose, while `app/api/` provides the direct-port development fallback.
 
-For the Compose application, browser `/api/*` calls are matched by Kong before the catch-all web route. Keep `gateway/kong.yml` and the Next.js fallback handlers behaviorally compatible. Authentication headers injected by Kong are development seams only; replace them with verified identity claims before deployment.
+For the Compose application, browser `/api/*` calls are matched by Kong before the catch-all web route. Keep `gateway/kong.yml` and the Next.js fallback handlers behaviorally compatible. Kong passes the caller's `Authorization` header through unchanged, and each service verifies the Keycloak token itself; never trust identity headers such as `x-user-id`.
 
 ## Bitbucket and branch policy
 

@@ -1,6 +1,7 @@
-from fastapi import FastAPI, Query, status
+from fastapi import Depends, FastAPI, Query, status
 from pydantic import BaseModel, Field
 
+from .auth import get_current_user, require_roles
 from .db import repository
 from .models import Document, SearchResult
 from .search import search
@@ -18,11 +19,16 @@ def health() -> dict[str, str]:
     return {"status": "ok", "service": "knowledge"}
 
 
-@app.post("/documents", response_model=Document, status_code=status.HTTP_201_CREATED)
+@app.post(
+    "/documents",
+    response_model=Document,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles("admin"))],
+)
 def create_document(payload: CreateDocumentRequest) -> Document:
     return repository.add(payload.title, payload.content)
 
 
-@app.get("/search", response_model=list[SearchResult])
+@app.get("/search", response_model=list[SearchResult], dependencies=[Depends(get_current_user)])
 def search_documents(q: str = Query(min_length=1, max_length=500)) -> list[SearchResult]:
     return search(q)

@@ -1,10 +1,12 @@
 import logging
 from uuid import UUID
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .case_client import CaseNotFound, CaseServiceUnavailable
+from .auth import CurrentUser, get_current_user
+from .case_client import CaseNotFound, CaseServiceUnavailable, DownstreamAuthError
 from .llm import AnalysisProviderError
 from .rag import analyze_case, diagnose
 from .schemas import AnalysisResponse
@@ -25,7 +27,19 @@ class DiagnoseResponse(BaseModel):
     sources: list[str]
 
 
-@app.get("/")
+@app.exception_handler(DownstreamAuthError)
+def downstream_auth_error(request: Request, error: DownstreamAuthError) -> JSONResponse:
+    """Case or Knowledge rejected the forwarded token: report it as the caller's auth error, not an outage."""
+    if error.status_code == 401:
+        return JSONResponse(
+            {"detail": "Invalid or expired token"},
+            status_code=401,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return JSONResponse({"detail": "Not allowed by a downstream service"}, status_code=403)
+
+
+@app.get("/", dependencies=[Depends(get_current_user)])
 def root() -> dict[str, str]:
     return {"service": "ai"}
 
@@ -36,8 +50,10 @@ def health() -> dict[str, str]:
 
 
 @app.post("/diagnose", response_model=DiagnoseResponse)
-async def create_diagnosis(payload: DiagnoseRequest) -> DiagnoseResponse:
-    diagnosis, sources = await diagnose(payload.question)
+async def create_diagnosis(
+    payload: DiagnoseRequest, user: CurrentUser = Depends(get_current_user)
+) -> DiagnoseResponse:
+    diagnosis, sources = await diagnose(payload.question, user)
     return DiagnoseResponse(
         case_id=payload.case_id,
         diagnosis=diagnosis,
@@ -56,7 +72,9 @@ async def create_diagnosis(payload: DiagnoseRequest) -> DiagnoseResponse:
         503: {"description": "The Case service is unavailable"},
     },
 )
-async def create_case_analysis(case_id: str) -> AnalysisResponse:
+async def create_case_analysis(
+    case_id: str, user: CurrentUser = Depends(get_current_user)
+) -> AnalysisResponse:
     """Read the case, gather knowledge context, and return a structured analysis."""
     try:
         parsed_case_id = UUID(case_id)
@@ -64,7 +82,7 @@ async def create_case_analysis(case_id: str) -> AnalysisResponse:
         raise HTTPException(status_code=404, detail="Case not found") from error
 
     try:
-        return await analyze_case(parsed_case_id)
+        return await analyze_case(parsed_case_id, user)
     except CaseNotFound as error:
         raise HTTPException(status_code=404, detail="Case not found") from error
     except CaseServiceUnavailable as error:
