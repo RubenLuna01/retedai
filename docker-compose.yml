@@ -69,11 +69,11 @@ services:
     ports:
       - "8005:8005"
     environment:
-      AUTH_MODE: ${AUTH_MODE:-development}
       DATABASE_URL: postgresql://${POSTGRES_USER:-retedai}:${POSTGRES_PASSWORD:-retedai}@db:5432/${POSTGRES_DB:-retedai}
       KEYCLOAK_URL: ${KEYCLOAK_URL:-http://keycloak:8080}
       KEYCLOAK_REALM: ${KEYCLOAK_REALM:-retedai}
       KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-retedai-web}
+      KEYCLOAK_ISSUER: http://localhost:${KEYCLOAK_PORT:-8180}/realms/${KEYCLOAK_REALM:-retedai}
     depends_on:
       db:
         condition: service_healthy
