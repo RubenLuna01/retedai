@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .db import AVAILABLE_ENGINEERS, repository
-from .deps import CurrentUser, get_current_user
+from .auth import CurrentUser, get_current_user, require_roles
 from .events import emit_case_created
 from .models import Case, Engineer
 from .schemas import (
@@ -55,7 +55,7 @@ def parse_case_id(case_id: str) -> UUID:
         raise HTTPException(status_code=404, detail="Case not found") from error
 
 
-@app.get("/")
+@app.get("/", dependencies=[Depends(get_current_user)])
 def root() -> dict[str, str]:
     return {"service": "case"}
 
@@ -68,6 +68,7 @@ def health() -> dict[str, str]:
 @app.get(
     "/cases",
     response_model=list[Case],
+    dependencies=[Depends(get_current_user)],
     summary="List support cases",
     response_description="Support cases matching the requested filters",
 )
@@ -173,7 +174,7 @@ def assign_case(
     )
 
 
-@app.get("/cases/{case_id}", response_model=Case)
+@app.get("/cases/{case_id}", response_model=Case, dependencies=[Depends(get_current_user)])
 def get_case(case_id: str) -> Case:
     item = repository.get(case_id)
     if item is None:
@@ -236,7 +237,7 @@ def update_case(
     return item
 
 
-@app.get("/engineers", response_model=list[Engineer])
+@app.get("/engineers", response_model=list[Engineer], dependencies=[Depends(get_current_user)])
 def list_engineers() -> list[Engineer]:
     return repository.engineers()
 
@@ -245,10 +246,8 @@ def list_engineers() -> list[Engineer]:
 def approve_case(
     case_id: str,
     payload: ApproveCaseRequest,
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = Depends(require_roles("approver", "admin")),
 ) -> Case:
-    if user.role not in {"approver", "admin"}:
-        raise HTTPException(status_code=403, detail="Approver role required")
     item = repository.approve(case_id, payload, user)
     if item is None:
         raise HTTPException(status_code=404, detail="Case not found")
