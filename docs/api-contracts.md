@@ -36,6 +36,10 @@ Case detail and list responses include `assigned_to` (the stored engineer ID) an
 
 - `GET /health` — service status.
 - `POST /diagnose` — `{ "case_id": string, "question": string }`; returns `{ case_id, diagnosis, sources }`.
+- `POST /cases/{case_id}/analyze` — no body; reads the case from the case service, searches knowledge, and asks OpenAI (or the local fallback when `OPENAI_API_KEY` is unset) for a structured analysis. Currently returns `200` with `{ case_id, causes: string[], recommendations: [{ step, text }], sources: string[], source_model, generated_at }` and saves nothing. Errors: `404` for a malformed or unknown case id, `502` when the provider fails or returns invalid output, `503` when the case service is unavailable, and `504` from Kong if the request exceeds its 60-second timeout. With Keycloak token checks (SCRUM-53): `401` for a missing, invalid or expired token, `403` without a ReTedAI role, and `503` with `"Authentication is unavailable"` when Keycloak's signing keys cannot be fetched.
+  - **Proposed, awaiting implementation:** save the result with `save_analysis` (SCRUM-23) before returning success, and save nothing if the provider fails; then return `201` with the saved row's `id` and `requested_by`. The run must finish within 50 seconds (OpenAI timeout 20 seconds with 1 retry). The output is limited to 1–5 causes and 1–10 steps numbered in order, each at most 300 characters.
+
+See [AI case analysis workflow](../services/ai/docs/case-analysis-workflow.md) for the communication flow, the case information sent to OpenAI, prompt-injection defences, the response format, and the full list of proposed changes.
 
 ## Knowledge service — `:8003`
 
