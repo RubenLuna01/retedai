@@ -11,10 +11,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import NewCasePage from "../app/cases/new/page";
 
-vi.mock("../lib/authenticated-fetch", () => ({
-  authenticatedFetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init),
-}));
-
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 

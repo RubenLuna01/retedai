@@ -25,11 +25,6 @@ export async function serviceFetch(
   });
 }
 
-export function authorizationHeaders(request: Request): HeadersInit {
-  const authorization = request.headers.get("authorization");
-  return authorization ? { authorization } : {};
-}
-
 export async function proxyResponse(response: Response): Promise<Response> {
   const contentType = response.headers.get("content-type");
   const body = response.status === 204 || response.status === 304

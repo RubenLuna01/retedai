@@ -1,10 +1,11 @@
-import { authorizationHeaders, proxyResponse, serviceFetch } from "@/lib/services";
+import { proxyResponse, serviceFetch } from "@/lib/services";
 
 export async function DELETE(request: Request) {
+  const authorization = request.headers.get("authorization");
   return proxyResponse(
     await serviceFetch("auth", "/auth/session", {
       method: "DELETE",
-      headers: authorizationHeaders(request),
+      headers: authorization ? { authorization } : undefined,
     }),
   );
 }

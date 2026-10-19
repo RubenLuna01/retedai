@@ -2,8 +2,6 @@
 
 import { type FormEvent, useState } from "react";
 
-import { authenticatedFetch } from "@/lib/authenticated-fetch";
-
 type Result = { id: string; title: string; content: string; score: number };
 
 export default function KnowledgePage() {
@@ -13,7 +11,7 @@ export default function KnowledgePage() {
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const query = new FormData(event.currentTarget).get("query");
-    const response = await authenticatedFetch(`/api/knowledge/search?q=${encodeURIComponent(String(query))}`);
+    const response = await fetch(`/api/knowledge/search?q=${encodeURIComponent(String(query))}`);
     setResults(response.ok ? await response.json() : []);
     setSearched(true);
   }

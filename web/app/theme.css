@@ -310,6 +310,12 @@ textarea:focus-visible {
   background: #f1ece8;
 }
 
+.topBarActions .buttonQuiet:disabled,
+.authPage button:disabled {
+  cursor: not-allowed;
+  opacity: .65;
+}
+
 .topBarBadge {
   display: grid;
   width: 36px;
