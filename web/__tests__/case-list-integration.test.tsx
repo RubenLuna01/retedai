@@ -86,3 +86,20 @@ it("filters by priority and combines with the status filter", async () => {
   await user.click(screen.getByRole("button", { name: "Reset filters" }));
   expect(screen.getAllByRole("article")).toHaveLength(2);
 });
+
+it("filters the team queue to unassigned cases and keeps My cases unavailable until sign-in is connected", async () => {
+  vi.mocked(serviceFetch).mockResolvedValue(Response.json(rankedCases));
+  render(await CasesPage());
+  const user = userEvent.setup();
+
+  expect(screen.getByRole("tab", { name: "My cases" })).toBeDisabled();
+  expect(screen.getAllByRole("article")).toHaveLength(2);
+
+  await user.click(screen.getByRole("tab", { name: /unassigned/i }));
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  expect(screen.getByText("Printer jam")).toBeInTheDocument();
+  expect(screen.queryByText("Database outage")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("tab", { name: /team queue/i }));
+  expect(screen.getAllByRole("article")).toHaveLength(2);
+});
