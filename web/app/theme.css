@@ -1,0 +1,309 @@
+:root {
+  color-scheme: light;
+  --wine: #4b1116;
+  --wine-dark: #3c0c10;
+  --wine-soft: #79262d;
+  --gold: #b59a5b;
+  --blue: #087f9b;
+  --canvas: #f5f1ed;
+  --surface: #fff;
+  --ink: #332d2a;
+  --muted: #746d69;
+  --line: #e7e0db;
+  --success: #47754b;
+  --danger: #d93650;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--canvas);
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--canvas);
+}
+
+a {
+  color: var(--wine);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button,
+.button {
+  border-radius: 999px;
+  background: var(--wine);
+  color: #fff;
+  transition: background-color .16s ease, transform .16s ease;
+}
+
+button:hover,
+.button:hover {
+  background: var(--wine-soft);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid rgb(181 154 91 / 70%);
+  outline-offset: 2px;
+}
+
+.appShell {
+  min-height: 100vh;
+}
+
+.sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 2;
+  display: flex;
+  width: 236px;
+  flex-direction: column;
+  background: var(--wine);
+  color: #fff;
+}
+
+.brandBlock {
+  display: flex;
+  min-height: 108px;
+  flex-direction: column;
+  justify-content: center;
+  padding: 1.15rem 1.35rem;
+  border-bottom: 1px solid rgb(255 255 255 / 12%);
+  color: #fff;
+}
+
+.brandMark {
+  display: flex;
+  gap: 4px;
+  margin-bottom: .65rem;
+}
+
+.brandMark i {
+  display: block;
+  width: 18px;
+  height: 4px;
+  background: #d9c58d;
+}
+
+.brandMark i:nth-child(2) {
+  background: #c68965;
+}
+
+.brandMark i:nth-child(3) {
+  background: var(--danger);
+}
+
+.brandName {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.brandCaption {
+  margin-top: .45rem;
+  color: #c4ad76;
+  font-size: .65rem;
+  font-weight: 800;
+  letter-spacing: .12em;
+}
+
+.primaryNav {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: .25rem;
+  padding: 1.2rem .7rem;
+}
+
+.navSectionLabel {
+  margin: .3rem .65rem .55rem;
+  color: #d1bdbc;
+  font-size: .64rem;
+  font-weight: 800;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+
+.navSectionLabelPlatform {
+  margin-top: 1.45rem;
+}
+
+.navLink {
+  position: relative;
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  gap: .7rem;
+  padding: .55rem .7rem;
+  border-radius: 4px;
+  color: #f7efee;
+  font-size: .86rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.navLink:hover {
+  background: rgb(255 255 255 / 9%);
+  color: #fff;
+}
+
+.navLink.active {
+  background: rgb(255 255 255 / 13%);
+  color: #fff;
+}
+
+.navLink.active::before {
+  position: absolute;
+  inset: 4px auto 4px 0;
+  width: 3px;
+  border-radius: 3px;
+  background: #d9c58d;
+  content: "";
+}
+
+.navIcon {
+  display: inline-flex;
+  width: 20px;
+  flex: 0 0 20px;
+  align-items: center;
+  justify-content: center;
+  color: #f3e8e5;
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+
+.navIconGrid {
+  display: grid;
+  grid-template-columns: repeat(2, 6px);
+  gap: 2px;
+}
+
+.navIconGrid i {
+  width: 6px;
+  height: 6px;
+  border: 1px solid currentcolor;
+  border-radius: 1px;
+}
+
+.navIconPlus {
+  font-size: 1.35rem;
+}
+
+.navLinkUnavailable {
+  color: #dacdcb;
+  cursor: not-allowed;
+  opacity: .75;
+}
+
+.comingSoon {
+  margin-left: auto;
+  color: #d1bdbc;
+  font-size: .62rem;
+  font-weight: 500;
+}
+
+.sidebarFooter {
+  display: flex;
+  min-height: 76px;
+  align-items: center;
+  gap: .7rem;
+  padding: .9rem 1rem;
+  border-top: 1px solid rgb(255 255 255 / 12%);
+}
+
+.workspaceAvatar {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  place-items: center;
+  border-radius: 50%;
+  background: #d9c58d;
+  color: var(--wine);
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 700;
+}
+
+.sidebarFooter strong,
+.sidebarFooter small {
+  display: block;
+}
+
+.sidebarFooter strong {
+  font-size: .76rem;
+}
+
+.sidebarFooter small {
+  margin-top: .2rem;
+  color: #d1bdbc;
+  font-size: .7rem;
+}
+
+.appMain {
+  min-height: 100vh;
+  margin-left: 236px;
+}
+
+.topBar {
+  display: flex;
+  min-height: 92px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem clamp(1.25rem, 3vw, 2.6rem);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.topBarEyebrow {
+  display: none;
+}
+
+.topBar h1 {
+  margin: 0;
+  color: var(--wine);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.65rem;
+  line-height: 1.1;
+}
+
+.topBarSubtitle {
+  margin: .25rem 0 0;
+  color: var(--muted);
+  font-size: .82rem;
+}
+
+.topBarActions {
+  display: flex;
+  align-items: center;
+}
+
+.topBarBadge {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--wine);
+  color: #fff;
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 700;
+}
+
+.appMain > main {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+}
