@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
+import { useAuth } from "@/components/AuthProvider";
 const navigation = [
   { href: "/", label: "Cases", icon: "grid" },
   { href: "/cases/new", label: "New case", icon: "plus" },
@@ -79,6 +80,17 @@ function PlatformIcon({ name }: { name: "team" | "automation" | "health" | "noti
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const heading = pageHeading(pathname);
+  const { userName, logout } = useAuth();
+  const [logoutError, setLogoutError] = useState("");
+
+  async function signOut() {
+    setLogoutError("");
+    try {
+      await logout();
+    } catch {
+      setLogoutError("Sign out could not be completed. Please try again.");
+    }
+  }
 
   return (
     <div className="appShell">
@@ -144,9 +156,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             <p className="topBarSubtitle">{heading.subtitle}</p>
           </div>
           <div className="topBarActions">
-            <span className="topBarBadge" aria-label="Retedai workspace">R</span>
+            <span className="muted">{userName}</span>
+            <button type="button" className="buttonQuiet" onClick={() => void signOut()}>Sign out</button>
           </div>
         </header>
+        {logoutError && <p className="error" role="alert">{logoutError}</p>}
         <main>{children}</main>
       </div>
     </div>

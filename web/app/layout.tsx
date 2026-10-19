@@ -1,4 +1,5 @@
-import { AppShell } from "@/components/AppShell";
+import { AuthBoundary } from "@/components/AuthBoundary";
+import { AuthProvider } from "@/components/AuthProvider";
 import "./globals.css";
 import "./theme.css";
 
@@ -11,7 +12,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <body>
-        <AppShell>{children}</AppShell>
+        <AuthProvider>
+          <AuthBoundary>{children}</AuthBoundary>
+        </AuthProvider>
       </body>
     </html>
   );

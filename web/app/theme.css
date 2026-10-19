@@ -295,6 +295,19 @@ textarea:focus-visible {
 .topBarActions {
   display: flex;
   align-items: center;
+  gap: .8rem;
+}
+
+.topBarActions .buttonQuiet {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--wine);
+  padding: .55rem .9rem;
+  font-size: .8rem;
+}
+
+.topBarActions .buttonQuiet:hover {
+  background: #f1ece8;
 }
 
 .topBarBadge {
@@ -858,6 +871,23 @@ textarea,
 
 .error {
   border-radius: 3px;
+}
+
+.authPage {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+}
+
+.authPage .panel {
+  display: grid;
+  width: min(100%, 28rem);
+  gap: 1rem;
+}
+
+.authPage h1,
+.authPage p {
+  margin: 0;
 }
 
 @media (max-width: 900px) {
