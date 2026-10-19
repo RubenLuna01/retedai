@@ -1,25 +1,33 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import CasesPage from "../app/page";
-import { serviceFetch } from "../lib/services";
 
-vi.mock("../lib/services", () => ({ serviceFetch: vi.fn() }));
+vi.mock("../lib/authenticated-fetch", () => ({
+  authenticatedFetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init),
+}));
 
 const cases = [
   { id: "case-1", title: "VPN issue", description: "Connection drops during calls", status: "open", created_at: "2026-09-28T12:00:00Z" },
   { id: "case-2", title: "Printer issue", description: "Paper feed repaired", status: "resolved", created_at: "2026-09-27T12:00:00Z" },
 ];
 
-beforeEach(() => vi.resetAllMocks());
+let fetchMock: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  fetchMock = vi.fn().mockResolvedValue(Response.json(cases));
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => vi.unstubAllGlobals());
 
 it("loads the existing API and connects description search, status filters, sorting, and detail links", async () => {
-  vi.mocked(serviceFetch).mockResolvedValue(Response.json(cases));
-  render(await CasesPage());
+  render(<CasesPage />);
   const user = userEvent.setup();
 
-  expect(serviceFetch).toHaveBeenCalledWith("case", "/cases");
-  expect(screen.getByText("Connection drops during calls")).toBeInTheDocument();
+  expect(await screen.findByText("Connection drops during calls")).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledWith("/api/cases", undefined);
   expect(screen.getByRole("link", { name: "Open VPN issue" })).toHaveAttribute("href", "/cases/case-1");
   await user.selectOptions(screen.getByLabelText("Sort by"), "oldest");
   expect(screen.getAllByRole("article")[0]).toHaveTextContent("Printer issue");
@@ -35,9 +43,9 @@ it("loads the existing API and connects description search, status filters, sort
 });
 
 it("distinguishes a valid empty list from a service failure", async () => {
-  vi.mocked(serviceFetch).mockResolvedValue(Response.json([]));
-  render(await CasesPage());
-  expect(screen.getByText("No cases yet")).toBeInTheDocument();
+  fetchMock.mockResolvedValue(Response.json([]));
+  render(<CasesPage />);
+  expect(await screen.findByText("No cases yet")).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
@@ -47,9 +55,9 @@ it.each([
   ["invalid JSON", () => Promise.resolve(new Response("not JSON"))],
   ["invalid case data", () => Promise.resolve(Response.json([{ id: null }]))],
 ] as const)("shows a safe error for %s", async (_name, response) => {
-  vi.mocked(serviceFetch).mockImplementation(response);
-  render(await CasesPage());
-  expect(screen.getByRole("alert")).toHaveTextContent("Could not load cases");
+  fetchMock.mockImplementation(response);
+  render(<CasesPage />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not load cases");
   expect(screen.queryByText("No cases yet")).not.toBeInTheDocument();
   expect(screen.getByRole("alert")).not.toHaveTextContent(/internal|private/);
 });
@@ -60,10 +68,10 @@ const rankedCases = [
 ];
 
 it("shows each case's priority and assignee, or Unassigned when nobody owns it", async () => {
-  vi.mocked(serviceFetch).mockResolvedValue(Response.json(rankedCases));
-  render(await CasesPage());
+  fetchMock.mockResolvedValue(Response.json(rankedCases));
+  render(<CasesPage />);
 
-  const [outage, jam] = screen.getAllByRole("article");
+  const [outage, jam] = await screen.findAllByRole("article");
   expect(outage).toHaveTextContent("critical");
   expect(outage).toHaveTextContent("Assigned to Maya Chen");
   expect(jam).toHaveTextContent("low");
@@ -71,10 +79,11 @@ it("shows each case's priority and assignee, or Unassigned when nobody owns it",
 });
 
 it("filters by priority and combines with the status filter", async () => {
-  vi.mocked(serviceFetch).mockResolvedValue(Response.json(rankedCases));
-  render(await CasesPage());
+  fetchMock.mockResolvedValue(Response.json(rankedCases));
+  render(<CasesPage />);
   const user = userEvent.setup();
 
+  await screen.findAllByRole("article");
   await user.selectOptions(screen.getByLabelText("Priority"), "critical");
   expect(screen.getAllByRole("article")).toHaveLength(1);
   expect(screen.getByText("Database outage")).toBeInTheDocument();
@@ -87,13 +96,13 @@ it("filters by priority and combines with the status filter", async () => {
   expect(screen.getAllByRole("article")).toHaveLength(2);
 });
 
-it("filters the team queue to unassigned cases and keeps My cases unavailable until sign-in is connected", async () => {
-  vi.mocked(serviceFetch).mockResolvedValue(Response.json(rankedCases));
-  render(await CasesPage());
+it("filters the team queue to unassigned cases and keeps My cases unavailable until user-specific filtering exists", async () => {
+  fetchMock.mockResolvedValue(Response.json(rankedCases));
+  render(<CasesPage />);
   const user = userEvent.setup();
 
-  expect(screen.getByRole("tab", { name: "My cases" })).toBeDisabled();
-  expect(screen.getAllByRole("article")).toHaveLength(2);
+  expect(await screen.findByRole("tab", { name: "My cases" })).toBeDisabled();
+  expect(await screen.findAllByRole("article")).toHaveLength(2);
 
   await user.click(screen.getByRole("tab", { name: /unassigned/i }));
   expect(screen.getAllByRole("article")).toHaveLength(1);

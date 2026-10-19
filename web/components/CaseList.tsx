@@ -62,7 +62,7 @@ export function CaseList({ cases }: { cases: CaseSummary[] }) {
       </div>
 
       <div className="caseScopes" role="tablist" aria-label="Filter cases by queue">
-        <button className="scopeTab unavailableScope" type="button" role="tab" aria-selected="false" aria-disabled="true" title="Sign-in is not connected to the web interface yet" disabled>
+        <button className="scopeTab unavailableScope" type="button" role="tab" aria-selected="false" aria-disabled="true" title="My cases filtering is not available yet" disabled>
           My cases
         </button>
         <button className={queueFilter === "team" ? "scopeTab active" : "scopeTab"} type="button" role="tab" aria-selected={queueFilter === "team"} onClick={() => setQueueFilter("team")}>

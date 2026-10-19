@@ -10,6 +10,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CaseAssignment } from "../components/CaseAssignment";
 
+vi.mock("../lib/authenticated-fetch", () => ({
+  authenticatedFetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init),
+}));
+
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
@@ -41,7 +45,7 @@ describe("Case assignment panel (SCRUM-30 Task 5)", () => {
 
     expect(await screen.findByRole("option", { name: /maya chen/i })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: /noah williams/i })).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith("/api/engineers");
+    expect(fetchMock.mock.calls.some(([url]) => url === "/api/engineers")).toBe(true);
   });
 
   it("shows the currently assigned engineer and offers Reassign", async () => {

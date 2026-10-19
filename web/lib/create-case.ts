@@ -11,7 +11,7 @@ export type CreatedCase = { id: string };
 export async function createCase(input: CreateCaseInput): Promise<CreatedCase> {
   let response: Response;
   try {
-    response = await fetch("/api/cases", {
+    response = await authenticatedFetch("/api/cases", {
       method: "POST",
       headers: { "content-type": "application/json" },
       // Explicit mapping keeps UI-only fields out of the API request.
@@ -45,3 +45,4 @@ export async function createCase(input: CreateCaseInput): Promise<CreatedCase> {
   }
   return { id: created.id };
 }
+import { authenticatedFetch } from "@/lib/authenticated-fetch";
