@@ -22,7 +22,7 @@ export default async function CaseDetailPage({ params }: { params: Promise<{ id:
 
   return (
     <>
-      <div className="pageHeading"><div><p className="eyebrow">Case {item.id.slice(0, 8)}</p><h1>{item.title}</h1><p>{item.description}</p><p>Priority: {item.priority}</p></div></div>
+      <div className="pageHeading"><div><p className="eyebrow">Case {item.id.slice(0, 8)}</p><h2>{item.title}</h2><p>{item.description}</p><p>Priority: {item.priority}</p></div></div>
       <CaseEditForm caseId={item.id} initialTitle={item.title} initialDescription={item.description} initialPriority={item.priority} initialStatus={item.status} />
       <div className="detailGrid"><div className="detailPrimary"><CaseAssignment caseId={item.id} assignedEngineer={item.assigned_engineer} /><DiagnosisPanel caseId={item.id} diagnosis={item.diagnosis} /></div><Timeline events={item.actions ?? []} /></div>
     </>
