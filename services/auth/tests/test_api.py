@@ -84,6 +84,91 @@ def test_auth_me_rejects_token_signed_by_different_private_key(
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Invalid or expired token"
+
+
+@pytest.mark.parametrize("missing_claim", ["exp", "iss", "aud", "sub"])
+def test_auth_me_rejects_token_missing_required_claim(
+    auth_client: TestClient,
+    token_material: tuple[dict[str, object], rsa.RSAPrivateKey, rsa.RSAPrivateKey, rsa.RSAPublicKey],
+    missing_claim: str,
+) -> None:
+    baseline_claims, signing_key, _, _ = token_material
+    claims = deepcopy(baseline_claims)
+    claims.pop(missing_claim)
+    token = jwt.encode(claims, signing_key, algorithm="RS256")
+
+    response = auth_client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid or expired token"
+
+
+@pytest.mark.parametrize(
+    ("claim", "invalid_value"),
+    [("iss", "https://issuer.test/realms/other"), ("aud", "other-client")],
+)
+def test_auth_me_rejects_token_with_incorrect_issuer_or_audience(
+    auth_client: TestClient,
+    token_material: tuple[dict[str, object], rsa.RSAPrivateKey, rsa.RSAPrivateKey, rsa.RSAPublicKey],
+    claim: str,
+    invalid_value: str,
+) -> None:
+    baseline_claims, signing_key, _, _ = token_material
+    claims = deepcopy(baseline_claims)
+    claims[claim] = invalid_value
+    token = jwt.encode(claims, signing_key, algorithm="RS256")
+
+    response = auth_client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid or expired token"
+
+
+@pytest.mark.parametrize(
+    ("claim", "invalid_value"),
+    [("typ", "ID"), ("azp", "other-client")],
+)
+def test_auth_me_rejects_token_with_incorrect_access_token_marker(
+    auth_client: TestClient,
+    token_material: tuple[dict[str, object], rsa.RSAPrivateKey, rsa.RSAPrivateKey, rsa.RSAPublicKey],
+    claim: str,
+    invalid_value: str,
+) -> None:
+    baseline_claims, signing_key, _, _ = token_material
+    claims = deepcopy(baseline_claims)
+    claims[claim] = invalid_value
+    token = jwt.encode(claims, signing_key, algorithm="RS256")
+
+    response = auth_client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid or expired token"
+
+
+def test_auth_me_returns_503_when_signing_key_retrieval_fails(
+    auth_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    token_material: tuple[dict[str, object], rsa.RSAPrivateKey, rsa.RSAPrivateKey, rsa.RSAPublicKey],
+) -> None:
+    claims, signing_key, _, _ = token_material
+    token = jwt.encode(claims, signing_key, algorithm="RS256")
+
+    def unavailable_signing_key(_token: str) -> rsa.RSAPublicKey:
+        raise jwt.PyJWKClientConnectionError("JWKS endpoint unavailable")
+
+    verifier = TokenVerifier(
+        issuer=ISSUER,
+        audience=AUDIENCE,
+        get_signing_key=unavailable_signing_key,
+    )
+    monkeypatch.setitem(app.dependency_overrides, get_verifier, lambda: verifier)
+
+    response = auth_client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Authentication is unavailable"
+
+
 def test_auth_me_requires_authorization_header(auth_client: TestClient) -> None:
     response = auth_client.get("/auth/me")
 
