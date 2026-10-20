@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { CaseSummary } from "@/components/CaseCard";
 
-type Filter = "all" | "open" | "approved" | "resolved";
+type StatusFilter = "all" | "open" | "approved" | "resolved";
+type QueueFilter = "team" | "unassigned";
 type PriorityFilter = "all" | "low" | "medium" | "high" | "critical";
 
 const priorities: PriorityFilter[] = ["all", "low", "medium", "high", "critical"];
+const statuses: StatusFilter[] = ["all", "open", "approved", "resolved"];
 
 function formatDate(value?: string) {
   if (!value || Number.isNaN(Date.parse(value))) return "Recently created";
@@ -16,7 +18,8 @@ function formatDate(value?: string) {
 
 export function CaseList({ cases }: { cases: CaseSummary[] }) {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [queueFilter, setQueueFilter] = useState<QueueFilter>("team");
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
   const [sort, setSort] = useState("newest");
   const [selected, setSelected] = useState<string[]>([]);
@@ -24,13 +27,14 @@ export function CaseList({ cases }: { cases: CaseSummary[] }) {
   const visibleCases = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     return cases
-      .filter((item) => filter === "all" || item.status === filter)
+      .filter((item) => statusFilter === "all" || item.status === statusFilter)
+      .filter((item) => queueFilter === "team" || !item.assigned_engineer)
       .filter((item) => priorityFilter === "all" || item.priority === priorityFilter)
       .filter((item) => !normalizedQuery || `${item.title} ${item.description} ${item.id}`.toLowerCase().includes(normalizedQuery))
       .sort((first, second) => sort === "oldest"
         ? new Date(first.created_at ?? 0).getTime() - new Date(second.created_at ?? 0).getTime()
         : new Date(second.created_at ?? 0).getTime() - new Date(first.created_at ?? 0).getTime());
-  }, [cases, filter, priorityFilter, query, sort]);
+  }, [cases, priorityFilter, query, queueFilter, sort, statusFilter]);
 
   const allVisibleSelected = visibleCases.length > 0 && visibleCases.every((item) => selected.includes(item.id));
 
@@ -57,20 +61,44 @@ export function CaseList({ cases }: { cases: CaseSummary[] }) {
         <label className="sortField">Sort by<select value={sort} onChange={(event) => setSort(event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
       </div>
 
+      <div className="caseScopes" role="tablist" aria-label="Filter cases by queue">
+        <button className="scopeTab unavailableScope" type="button" role="tab" aria-selected="false" aria-disabled="true" title="Sign-in is not connected to the web interface yet" disabled>
+          My cases
+        </button>
+        <button className={queueFilter === "team" ? "scopeTab active" : "scopeTab"} type="button" role="tab" aria-selected={queueFilter === "team"} onClick={() => setQueueFilter("team")}>
+          Team queue <span>{cases.length}</span>
+        </button>
+        <button className={queueFilter === "unassigned" ? "scopeTab active" : "scopeTab"} type="button" role="tab" aria-selected={queueFilter === "unassigned"} onClick={() => setQueueFilter("unassigned")}>
+          Unassigned <span>{cases.filter((item) => !item.assigned_engineer).length}</span>
+        </button>
+      </div>
+
       <div className="caseFilters" role="tablist" aria-label="Filter cases by status">
-        {(["all", "open", "approved", "resolved"] as Filter[]).map((item) => {
+        {statuses.map((item) => {
           const count = item === "all" ? cases.length : cases.filter((caseItem) => caseItem.status === item).length;
-          return <button className={filter === item ? "filterTab active" : "filterTab"} key={item} type="button" role="tab" aria-selected={filter === item} onClick={() => setFilter(item)}>{item === "all" ? "All cases" : item}<span>{count}</span></button>;
+          return <button className={statusFilter === item ? "filterTab active" : "filterTab"} key={item} type="button" role="tab" aria-selected={statusFilter === item} onClick={() => setStatusFilter(item)}>{item === "all" ? "All" : item}<span>{count}</span></button>;
         })}
       </div>
 
       <div className="caseListHeader"><label className="selectAll"><input type="checkbox" checked={allVisibleSelected} onChange={toggleVisibleCases} aria-label="Select visible cases" /><span>{selected.length > 0 ? `${selected.length} selected` : `${visibleCases.length} ${visibleCases.length === 1 ? "case" : "cases"}`}</span></label>{selected.length > 0 && <button className="bulkAction" type="button" onClick={() => setSelected([])}>Clear selection</button>}</div>
 
-      {visibleCases.length > 0 ? <div className="caseList">{visibleCases.map((item) => <article className={selected.includes(item.id) ? "caseRow selected" : "caseRow"} key={item.id}>
-        <input className="caseCheckbox" type="checkbox" checked={selected.includes(item.id)} onChange={() => toggleCase(item.id)} aria-label={`Select ${item.title}`} />
-        <div className="caseRowMain"><div className="caseRowMeta"><span className={`status status-${item.status}`}>{item.status}</span>{item.priority && <span className={`priority priority-${item.priority}`}>{item.priority}</span>}<span className="muted">{item.id.slice(0, 8)}</span><span className="muted">{formatDate(item.created_at)}</span><span className="muted">{item.assigned_engineer ? `Assigned to ${item.assigned_engineer.name}` : "Unassigned"}</span></div><h2><Link href={`/cases/${encodeURIComponent(item.id)}`}>{item.title}</Link></h2><p>{item.description}</p></div>
-        <Link className="caseOpen" href={`/cases/${encodeURIComponent(item.id)}`} aria-label={`Open ${item.title}`}>Open <span aria-hidden="true">→</span></Link>
-      </article>)}</div> : <div className="empty filteredEmpty"><h2>No matching cases</h2><p>Try a different search or status filter.</p><button type="button" onClick={() => { setQuery(""); setFilter("all"); setPriorityFilter("all"); }}>Reset filters</button></div>}
+      {visibleCases.length > 0 ? (
+        <div className="caseTableViewport">
+          <div className="caseTableHeader" aria-hidden="true">
+            <span /><span>ID</span><span>Case</span><span>Assigned to</span><span>Priority</span><span>Status</span><span>Created</span><span />
+          </div>
+          <div className="caseList">{visibleCases.map((item) => <article className={selected.includes(item.id) ? "caseRow selected" : "caseRow"} key={item.id}>
+            <input className="caseCheckbox" type="checkbox" checked={selected.includes(item.id)} onChange={() => toggleCase(item.id)} aria-label={`Select ${item.title}`} />
+            <span className="caseId">{item.id.slice(0, 8)}</span>
+            <div className="caseRowMain"><h2><Link href={`/cases/${encodeURIComponent(item.id)}`}>{item.title}</Link></h2><p>{item.description}</p></div>
+            <span className="caseAssignee">{item.assigned_engineer ? `Assigned to ${item.assigned_engineer.name}` : "Unassigned"}</span>
+            <span className={item.priority ? `priority priority-${item.priority}` : "priority"}>{item.priority ?? "—"}</span>
+            <span className={`status status-${item.status}`}>{item.status.replaceAll("_", " ")}</span>
+            <span className="caseCreated">{formatDate(item.created_at)}</span>
+            <Link className="caseOpen" href={`/cases/${encodeURIComponent(item.id)}`} aria-label={`Open ${item.title}`}>Open <span aria-hidden="true">→</span></Link>
+          </article>)}</div>
+        </div>
+      ) : <div className="empty filteredEmpty"><h2>No matching cases</h2><p>Try a different search or queue filter.</p><button type="button" onClick={() => { setQuery(""); setStatusFilter("all"); setQueueFilter("team"); setPriorityFilter("all"); }}>Reset filters</button></div>}
     </section>
   );
 }

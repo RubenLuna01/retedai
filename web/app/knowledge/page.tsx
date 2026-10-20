@@ -18,7 +18,7 @@ export default function KnowledgePage() {
 
   return (
     <>
-      <div className="pageHeading"><div><p className="eyebrow">Retrieval</p><h1>Knowledge search</h1></div></div>
+      <div className="knowledgeIntro"><p>Find guidance from runbooks and previously resolved cases.</p></div>
       <form className="search" onSubmit={search}><input name="query" aria-label="Search query" placeholder="Search past cases and runbooks" required /><button type="submit">Search</button></form>
       <section className="grid">{results.map((result) => <article className="card" key={result.id}><span className="muted">Score {result.score.toFixed(2)}</span><h2>{result.title}</h2><p>{result.content}</p></article>)}</section>
       {searched && results.length === 0 && <p className="empty">No matching knowledge found.</p>}

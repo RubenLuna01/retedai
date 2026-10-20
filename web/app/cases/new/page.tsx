@@ -39,7 +39,7 @@ export default function NewCasePage() {
       <div className="caseCreateIntro">
         <a className="backLink" href="/">Back to cases</a>
         <p className="eyebrow">New investigation</p>
-        <h1>Bring an issue into focus.</h1>
+        <h2>Bring an issue into focus.</h2>
         <p className="introCopy">Tell us what is happening and the support team will organize the next best step.</p>
         <ol className="progressSteps" aria-label="Case creation progress">
           <li className="active"><span>1</span><div><strong>Describe</strong><small>What needs attention?</small></div></li>
