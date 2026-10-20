@@ -12,13 +12,17 @@ The repository is replaced with an in-memory fake so these tests never need Post
 """
 
 from datetime import datetime, timedelta, timezone
+from typing import Callable
 from unittest.mock import MagicMock
 from uuid import UUID
 
+import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
 from app import main
+from app.auth import TokenVerifier, get_verifier
 from app.db import AVAILABLE_ENGINEERS
 from app.models import Case
 
@@ -93,6 +97,34 @@ def seeded_repo(monkeypatch) -> FakeRepository:
 @pytest.fixture
 def client(seeded_repo) -> TestClient:
     return TestClient(main.app)
+
+
+@pytest.fixture
+def signed_token_headers(monkeypatch) -> Callable[[str], dict[str, str]]:
+    signing_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    issuer = "https://issuer.test/realms/retedai"
+    audience = "retedai-web"
+    verifier = TokenVerifier(
+        issuer=issuer,
+        audience=audience,
+        get_signing_key=lambda _token: signing_key.public_key(),
+    )
+    monkeypatch.setitem(main.app.dependency_overrides, get_verifier, lambda: verifier)
+
+    def headers_for_role(role: str) -> dict[str, str]:
+        claims = {
+            "iss": issuer,
+            "aud": audience,
+            "sub": f"{role}-user",
+            "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
+            "typ": "Bearer",
+            "azp": audience,
+            "realm_access": {"roles": [role]},
+        }
+        token = jwt.encode(claims, signing_key, algorithm="RS256")
+        return {"Authorization": f"Bearer {token}"}
+
+    return headers_for_role
 
 
 def ids(response) -> list[str]:
@@ -180,60 +212,83 @@ def test_list_rejects_invalid_filter_values(client, query) -> None:
 
 
 @pytest.mark.parametrize("role", ["approver", "admin"])
-def test_approver_and_admin_can_approve_a_case(client, role) -> None:
+def test_approver_and_admin_can_approve_a_case(client, seeded_repo, signed_token_headers, role) -> None:
+    assert seeded_repo.cases[OPEN_HIGH].status == "open"
+
     response = client.post(
         f"/cases/{OPEN_HIGH}/approve",
         json={"note": "Validated"},
-        headers={"x-user-id": "reviewer", "x-user-role": role},
+        headers=signed_token_headers(role),
     )
 
     assert response.status_code == 200
+    assert response.json()["id"] == OPEN_HIGH
     assert response.json()["status"] == "approved"
+    assert seeded_repo.cases[OPEN_HIGH].status == "approved"
 
 
-@pytest.mark.parametrize("headers", [{}, {"x-user-role": "analyst"}])
-def test_analyst_or_anonymous_user_cannot_approve(client, seeded_repo, headers) -> None:
-    response = client.post(f"/cases/{OPEN_HIGH}/approve", json={"note": "Validated"}, headers=headers)
+def test_analyst_cannot_approve_a_case(client, seeded_repo, signed_token_headers) -> None:
+    response = client.post(
+        f"/cases/{OPEN_HIGH}/approve",
+        json={"note": "Validated"},
+        headers=signed_token_headers("analyst"),
+    )
 
     assert response.status_code == 403
     assert seeded_repo.cases[OPEN_HIGH].status == "open"
 
 
-def test_approve_unknown_case_returns_404_for_approver(client) -> None:
+def test_anonymous_user_cannot_approve_a_case(client, seeded_repo) -> None:
+    response = client.post(
+        f"/cases/{OPEN_HIGH}/approve",
+        json={"note": "Validated"},
+    )
+
+    assert response.status_code == 401
+    assert seeded_repo.cases[OPEN_HIGH].status == "open"
+
+
+def test_approve_unknown_case_returns_404_for_approver(client, signed_token_headers) -> None:
     response = client.post(
         "/cases/00000000-0000-0000-0000-0000000000ff/approve",
         json={"note": "Validated"},
-        headers={"x-user-role": "approver"},
+        headers=signed_token_headers("approver"),
     )
 
     assert response.status_code == 404
 
 
-def test_approve_rejects_invalid_role_header(client) -> None:
+def test_approve_forbids_valid_token_with_only_unsupported_role(
+    client, seeded_repo, signed_token_headers
+) -> None:
     response = client.post(
         f"/cases/{OPEN_HIGH}/approve",
         json={"note": "Validated"},
-        headers={"x-user-role": "superuser"},
+        headers=signed_token_headers("unsupported"),
     )
 
-    assert response.status_code == 422
+    assert response.status_code == 403
+    assert seeded_repo.cases[OPEN_HIGH].status == "open"
 
 
 # --- Updates reflected in the list -----------------------------------------
 
 
-def test_list_reflects_a_status_change_after_approval(client, seeded_repo) -> None:
-    before = client.get("/cases?status=open")
+def test_list_reflects_a_status_change_after_approval(client, seeded_repo, signed_token_headers) -> None:
+    headers = signed_token_headers("approver")
+    before = client.get("/cases?status=open", headers=headers)
     assert OPEN_HIGH in ids(before)
 
-    client.post(
+    approval = client.post(
         f"/cases/{OPEN_HIGH}/approve",
         json={"note": "Validated"},
-        headers={"x-user-role": "approver"},
+        headers=headers,
     )
+    assert approval.status_code == 200
+    assert approval.json()["status"] == "approved"
 
-    after_open = client.get("/cases?status=open")
-    after_approved = client.get("/cases?status=approved")
+    after_open = client.get("/cases?status=open", headers=headers)
+    after_approved = client.get("/cases?status=approved", headers=headers)
     assert OPEN_HIGH not in ids(after_open)
     assert ids(after_approved) == [OPEN_HIGH]
 
