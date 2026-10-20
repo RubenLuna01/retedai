@@ -1,9 +1,15 @@
+from datetime import datetime, timedelta, timezone
 import os
+from typing import Callable, Iterator
 from uuid import UUID
 
+import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
+from app.auth import TokenVerifier, get_verifier
+from app.db import repository as real_repository
 from app.main import app
 
 client = TestClient(app)
@@ -12,6 +18,47 @@ database_required = pytest.mark.skipif(
     not os.environ.get("DATABASE_URL"),
     reason="DATABASE_URL is required for PostgreSQL integration tests",
 )
+
+ISSUER = "https://issuer.test/realms/retedai"
+AUDIENCE = "retedai-web"
+
+
+@pytest.fixture
+def signed_token_headers(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], dict[str, str]]:
+    signing_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    verifier = TokenVerifier(
+        issuer=ISSUER,
+        audience=AUDIENCE,
+        get_signing_key=lambda _token: signing_key.public_key(),
+    )
+    monkeypatch.setitem(app.dependency_overrides, get_verifier, lambda: verifier)
+
+    def headers_for_role(role: str) -> dict[str, str]:
+        claims = {
+            "iss": ISSUER,
+            "aud": AUDIENCE,
+            "sub": f"{role}-user",
+            "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
+            "typ": "Bearer",
+            "azp": AUDIENCE,
+            "realm_access": {"roles": [role]},
+        }
+        token = jwt.encode(claims, signing_key, algorithm="RS256")
+        return {"Authorization": f"Bearer {token}"}
+
+    return headers_for_role
+
+
+@pytest.fixture
+def created_case_ids() -> Iterator[list[str]]:
+    case_ids: list[str] = []
+    yield case_ids
+    if case_ids:
+        with real_repository._get_pool().connection() as connection:
+            connection.execute(
+                "DELETE FROM case_svc.cases WHERE id = ANY(%s::uuid[])",
+                (case_ids,),
+            )
 
 
 def test_health() -> None:
@@ -35,7 +82,11 @@ def test_create_case_rejects_missing_required_fields(missing_field: str) -> None
 
 
 @database_required
-def test_create_get_and_approve_case() -> None:
+def test_create_get_and_approve_case(
+    signed_token_headers: Callable[[str], dict[str, str]],
+    created_case_ids: list[str],
+) -> None:
+    analyst_headers = signed_token_headers("analyst")
     created = client.post(
         "/cases",
         json={
@@ -43,7 +94,10 @@ def test_create_get_and_approve_case() -> None:
             "description": "Checkout queries exceed two seconds.",
             "priority": "high",
         },
+        headers=analyst_headers,
     )
+    if created.status_code == 201:
+        created_case_ids.append(created.json()["id"])
     assert created.status_code == 201
     created_case = created.json()
     case_id = created_case["id"]
@@ -52,17 +106,21 @@ def test_create_get_and_approve_case() -> None:
     assert created_case["description"] == "Checkout queries exceed two seconds."
     assert created_case["priority"] == "high"
 
-    retrieved = client.get(f"/cases/{case_id}")
+    retrieved = client.get(f"/cases/{case_id}", headers=analyst_headers)
     assert retrieved.status_code == 200
     assert retrieved.json() == created_case
 
-    forbidden = client.post(f"/cases/{case_id}/approve", json={"note": "looks good"})
+    forbidden = client.post(
+        f"/cases/{case_id}/approve",
+        json={"note": "looks good"},
+        headers=analyst_headers,
+    )
     assert forbidden.status_code == 403
 
     approved = client.post(
         f"/cases/{case_id}/approve",
         json={"note": "Validated"},
-        headers={"x-user-id": "reviewer", "x-user-role": "approver"},
+        headers=signed_token_headers("approver"),
     )
     assert approved.status_code == 200
     assert approved.json()["status"] == "approved"

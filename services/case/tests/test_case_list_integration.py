@@ -9,13 +9,17 @@ so the test never depends on or changes the seed data.
 """
 
 import os
+from datetime import datetime, timedelta, timezone
+from typing import Callable
 from uuid import uuid4
 
+import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
+from app.auth import CurrentUser, TokenVerifier, get_verifier
 from app.db import repository as real_repository
-from app.deps import CurrentUser
 from app.main import app
 from app.schemas import CreateCaseRequest
 
@@ -24,8 +28,35 @@ pytestmark = [
     pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL is required"),
 ]
 
-ANALYST = CurrentUser(id="integration-test", role="analyst")
-APPROVER_HEADERS = {"x-user-id": "integration-test", "x-user-role": "approver"}
+ANALYST = CurrentUser(id="integration-test", roles=["analyst"])
+ISSUER = "https://issuer.test/realms/retedai"
+AUDIENCE = "retedai-web"
+
+
+@pytest.fixture
+def signed_token_headers(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], dict[str, str]]:
+    signing_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    verifier = TokenVerifier(
+        issuer=ISSUER,
+        audience=AUDIENCE,
+        get_signing_key=lambda _token: signing_key.public_key(),
+    )
+    monkeypatch.setitem(app.dependency_overrides, get_verifier, lambda: verifier)
+
+    def headers_for_role(role: str) -> dict[str, str]:
+        claims = {
+            "iss": ISSUER,
+            "aud": AUDIENCE,
+            "sub": f"{role}-user",
+            "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
+            "typ": "Bearer",
+            "azp": AUDIENCE,
+            "realm_access": {"roles": [role]},
+        }
+        token = jwt.encode(claims, signing_key, algorithm="RS256")
+        return {"Authorization": f"Bearer {token}"}
+
+    return headers_for_role
 
 
 @pytest.fixture
@@ -70,9 +101,14 @@ def client() -> TestClient:
     return TestClient(app)
 
 
-def ids_for(client: TestClient, query: str, cases_by_name: dict) -> set[str]:
+def ids_for(
+    client: TestClient,
+    query: str,
+    cases_by_name: dict,
+    headers: dict[str, str] | None = None,
+) -> set[str]:
     """Case ids from the route that belong to this test, so the seed data is ignored."""
-    response = client.get(f"/cases?{query}")
+    response = client.get(f"/cases?{query}", headers=headers)
     assert response.status_code == 200
     ours = set(cases_by_name.values())
     return {item["id"] for item in response.json() if item["id"] in ours}
@@ -112,16 +148,21 @@ def test_sql_filters_on_the_repository_match_the_route(cases) -> None:
     assert {cases["high"], cases["low"], cases["spare"]} <= by_status
 
 
-def test_approval_moves_a_case_between_status_filters(client, cases) -> None:
+def test_approval_moves_a_case_between_status_filters(
+    client: TestClient,
+    cases: dict[str, str],
+    signed_token_headers: Callable[[str], dict[str, str]],
+) -> None:
+    approver_headers = signed_token_headers("approver")
     approved = client.post(
         f"/cases/{cases['high']}/approve",
         json={"note": "Validated by integration test"},
-        headers=APPROVER_HEADERS,
+        headers=approver_headers,
     )
 
     assert approved.status_code == 200
-    assert ids_for(client, "status=approved", cases) == {cases["high"]}
-    assert cases["high"] not in ids_for(client, "status=open", cases)
+    assert ids_for(client, "status=approved", cases, approver_headers) == {cases["high"]}
+    assert cases["high"] not in ids_for(client, "status=open", cases, approver_headers)
 
 
 def test_priority_update_is_reflected_in_the_priority_filter(client, cases) -> None:

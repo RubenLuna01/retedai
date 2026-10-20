@@ -161,27 +161,60 @@ CLAUDE.md also requires authorization and not-found tests on new endpoints:
 
 ## Running the PostgreSQL tests
 
-Once SCRUM-60 lands, point the suite at a throwaway database and the seven
-skips become real tests. Use a separate database, never the `retedai` one the
-stack runs on, because these tests write.
+Use a separate throwaway database for integration tests; never point them at
+the normal `retedai` application database because these tests write data.
 
-Bring up the database and create it once:
+The case service integration tests in `services/case/tests/test_api.py` and
+`test_case_list_integration.py` check `DATABASE_URL`, and the case repository
+reads that same variable. By contrast, the optional PostgreSQL repository
+tests in `test_repository.py` use `TEST_DATABASE_URL`. These are separate
+settings; setting `TEST_DATABASE_URL` alone does not enable the service
+integration tests.
+
+Compose's files under `db/init` run automatically only when PostgreSQL first
+initializes its data volume. Creating another database with `createdb` does not
+apply those scripts to it. For the case integration tests, create a dedicated
+database and apply the case schema and table scripts explicitly:
 
 ```bash
 docker compose up -d db
 docker compose exec db createdb -U retedai retedai_test
+docker compose exec -T db psql -U retedai -d retedai_test -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/01_schemas.sql
+docker compose exec -T db psql -U retedai -d retedai_test -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/03_case_tables.sql
 ```
 
-Then run the suite against it. Compose resolves the host as `db`; from your own
-machine it is `localhost`, since the container publishes 5432:
+Run the two database-backed approval flows in the case-service container.
+Inside Compose, PostgreSQL is reached as `db`, not `localhost`. This PowerShell
+command reads the resolved Compose credentials without displaying the password
+and passes the URL only to the one-off test container:
 
-```bash
-TEST_DATABASE_URL=postgresql://retedai:retedai@localhost:5432/retedai_test python -m pytest -q
+```powershell
+$config = docker compose config --format json | ConvertFrom-Json
+$db = $config.services.db.environment
+$encodedPassword = [System.Uri]::EscapeDataString([string]$db.POSTGRES_PASSWORD)
+$testDatabaseUrl = "postgresql://$($db.POSTGRES_USER):$encodedPassword@db:5432/retedai_test"
+
+docker compose run --rm --no-deps -e "DATABASE_URL=$testDatabaseUrl" case python -m pytest -q `
+  tests/test_api.py::test_create_get_and_approve_case `
+  tests/test_case_list_integration.py::test_approval_moves_a_case_between_status_filters
 ```
 
-`TEST_DATABASE_URL` is listed unset in `.env.example`, so the integration tests
-stay off until someone opts in. Deselect them explicitly with
-`-m "not integration"`.
+`test_create_get_and_approve_case` deletes only the case it creates during
+fixture cleanup. `test_case_list_integration.py` tracks and deletes its created
+cases; case-action rows are removed by the database's cascading foreign key.
+The repository tests remain opt-in through `TEST_DATABASE_URL`, as shown in
+their test module.
+
+The two focused approval flows above were verified with **2 passed** and one
+deprecation warning. An earlier attempt skipped because `DATABASE_URL` was
+missing from the test process. A host-side connection using `localhost:5432`
+failed to authenticate against the intended Compose database; this was resolved
+for this test run by connecting through Compose's `db` hostname.
+
+The deprecation warning is separate: `ConnectionPool` currently relies on a
+default that is changing in a future release. Updating the pool configuration
+to set the relevant option explicitly remains a follow-up; it was not part of
+these test changes.
 
 ## When a teammate's code lands
 
