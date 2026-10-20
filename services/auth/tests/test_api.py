@@ -1,10 +1,85 @@
+from datetime import datetime, timedelta, timezone
+from typing import Iterator
+
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
+from app.auth import TokenVerifier, get_verifier
 from app.main import app
 
 client = TestClient(app)
+
+ISSUER = "https://issuer.test/realms/retedai"
+AUDIENCE = "retedai-web"
+
+
+@pytest.fixture(scope="module")
+def token_material() -> tuple[dict[str, object], rsa.RSAPrivateKey, rsa.RSAPrivateKey, rsa.RSAPublicKey]:
+    signing_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    other_signing_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    claims: dict[str, object] = {
+        "iss": ISSUER,
+        "aud": AUDIENCE,
+        "sub": "test-user",
+        "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
+        "typ": "Bearer",
+        "azp": AUDIENCE,
+        "email": "test-user@example.test",
+        "name": "Test User",
+        "realm_access": {"roles": ["analyst"]},
+    }
+    return claims, signing_key, other_signing_key, signing_key.public_key()
+
+
+@pytest.fixture
+def auth_client(
+    monkeypatch: pytest.MonkeyPatch,
+    token_material: tuple[dict[str, object], rsa.RSAPrivateKey, rsa.RSAPrivateKey, rsa.RSAPublicKey],
+) -> Iterator[TestClient]:
+    _, _, _, public_key = token_material
+    verifier = TokenVerifier(
+        issuer=ISSUER,
+        audience=AUDIENCE,
+        get_signing_key=lambda _token: public_key,
+    )
+    monkeypatch.setitem(app.dependency_overrides, get_verifier, lambda: verifier)
+    with TestClient(app) as test_client:
+        yield test_client
 
 
 def test_health() -> None:
     assert client.get("/health").json() == {"status": "ok", "service": "auth"}
     assert client.get("/auth/health").json() == {"status": "ok", "service": "auth"}
+
+
+def test_auth_me_accepts_token_signed_by_matching_private_key(
+    auth_client: TestClient,
+    token_material: tuple[dict[str, object], rsa.RSAPrivateKey, rsa.RSAPrivateKey, rsa.RSAPublicKey],
+) -> None:
+    claims, signing_key, _, _ = token_material
+    token = jwt.encode(claims, signing_key, algorithm="RS256")
+
+    response = auth_client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": "test-user",
+        "email": "test-user@example.test",
+        "name": "Test User",
+        "roles": ["analyst"],
+    }
+
+
+def test_auth_me_rejects_token_signed_by_different_private_key(
+    auth_client: TestClient,
+    token_material: tuple[dict[str, object], rsa.RSAPrivateKey, rsa.RSAPrivateKey, rsa.RSAPublicKey],
+) -> None:
+    claims, _, other_signing_key, _ = token_material
+    token = jwt.encode(claims, other_signing_key, algorithm="RS256")
+
+    response = auth_client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid or expired token"
