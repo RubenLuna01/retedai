@@ -18,11 +18,50 @@ cd services/auth
 python -m pytest -q tests/test_api.py
 ```
 
-The seven tests cover health responses, `/auth/me` with a matching and
-mismatching RSA signing key, a missing bearer token, an expired token beyond
-leeway, and supported-role filtering. They exercise production token
-verification without requiring a live Keycloak server; signing-key retrieval is
-replaced with a local test key.
+The 16 tests cover health responses, `/auth/me` with matching and mismatching
+RSA signing keys, missing and expired tokens, role filtering, required and
+validated claims, access-token markers, and signing-key retrieval failure.
+They exercise production token verification without requiring a live Keycloak
+server; signing-key retrieval is replaced with a local test key.
+
+### Keycloak token through Kong
+
+Prerequisites: Docker is available, and the local Keycloak realm has been
+imported. From the repository root, start Keycloak, PostgreSQL, and Kong's
+declared upstream services with:
+
+```powershell
+docker compose up --build kong keycloak
+```
+
+Wait for Keycloak and Kong to become healthy, then run the interactive check in
+PowerShell:
+
+```powershell
+.\scripts\test_keycloak_auth.ps1
+```
+
+It prompts for the local analyst username and password, obtains a real token
+from the `retedai` Keycloak realm, and checks the identity and role through
+Kong's `/api/auth/me` route. It also verifies that the same route returns 401
+without a bearer token. The script prints only PASS lines and does not print
+credentials or tokens. The script was run and produced:
+
+```text
+PASS: Keycloak analyst token authenticated through Kong.
+PASS: Missing bearer token returned HTTP 401.
+```
+
+This is a command-line token-grant integration check, not browser login,
+callback, token storage/refresh, or logout testing.
+
+If Keycloak is unhealthy because its `keycloak` database is missing, check the
+PostgreSQL startup logs and database list. An existing PostgreSQL volume causes
+the files in `db/init/` (including `00_databases.sql`, which creates the
+`keycloak` database) to be skipped on container recreation. Create only the
+missing `keycloak` database using the configured PostgreSQL administrator,
+then restart Keycloak and wait for it to become healthy. Do not remove the
+PostgreSQL volume to rerun initialization.
 
 ### Case approval authorization
 
@@ -61,18 +100,20 @@ builder image, not the production image.
 
 ### Results and limits
 
-The recorded focused results are: auth API tests, **7 passed**; selected case
-approval tests, **7 passed**; and frontend auth UI tests in the Docker builder,
-**2 passed**. These are focused test results, not evidence that the full case
-suite passes.
+The recorded focused results are: auth API tests, **16 passed**; selected
+in-memory case approval tests, **7 passed**; frontend auth UI tests in the
+Docker builder, **2 passed**; and focused database-backed approval flows,
+**2 passed** with one `ConnectionPool` default-change deprecation warning.
+The real Keycloak-to-Kong check returned both PASS results shown above. These
+are focused results, not evidence that the full case or integration suite
+passes.
 
 The following work remains:
 
 - The full case service suite was not verified as part of these results.
-- Database-backed approval tests still need review; some existing integration
-  tests use identity headers rather than bearer tokens.
-- Real Keycloak token issuance/JWKS retrieval and Kong authorization-header
-  forwarding were not tested together in a gateway integration run.
+- The full database-backed and integration suites were not verified. The
+  focused database run used Compose's `db` hostname; a `ConnectionPool`
+  default-change deprecation warning remains a follow-up.
 - Browser login/callback, token storage or refresh, route protection, and
   Keycloak logout are not implemented. The frontend tests cover disabled
   placeholders only, not browser login or logout.
