@@ -6,6 +6,77 @@ The criteria themselves are stated in the test modules' docstrings, and the
 request and response rules live in [api-contracts.md](api-contracts.md). This
 file does not restate either, so there is only ever one copy to keep correct.
 
+## SCRUM-56 authentication and approval coverage
+
+Run each Python test from its service directory so that the service's `app`
+package resolves correctly.
+
+### Auth token verification
+
+```bash
+cd services/auth
+python -m pytest -q tests/test_api.py
+```
+
+The seven tests cover health responses, `/auth/me` with a matching and
+mismatching RSA signing key, a missing bearer token, an expired token beyond
+leeway, and supported-role filtering. They exercise production token
+verification without requiring a live Keycloak server; signing-key retrieval is
+replaced with a local test key.
+
+### Case approval authorization
+
+```bash
+cd services/case
+python -m pytest -q \
+  tests/test_case_list.py::test_approver_and_admin_can_approve_a_case \
+  tests/test_case_list.py::test_analyst_cannot_approve_a_case \
+  tests/test_case_list.py::test_anonymous_user_cannot_approve_a_case \
+  tests/test_case_list.py::test_approve_unknown_case_returns_404_for_approver \
+  tests/test_case_list.py::test_approve_forbids_valid_token_with_only_unsupported_role \
+  tests/test_case_list.py::test_list_reflects_a_status_change_after_approval
+```
+
+The seven selected cases (including the approver/admin parameterization) use
+locally signed bearer tokens for role decisions and keep the production
+authentication and `require_roles` checks active. They cover successful
+approver/admin approval, analyst and anonymous denial, unsupported roles,
+not-found behavior, and list state after approval. The repository is an
+in-memory test double, so these tests do not require PostgreSQL.
+
+### Frontend authentication controls
+
+Vitest and Testing Library are installed in the web Docker builder stage. From
+the `web` directory:
+
+```bash
+docker build --file Dockerfile --target builder --tag retedai-web-test .
+docker run --rm retedai-web-test npm test -- __tests__/auth-ui.test.tsx
+```
+
+The two tests verify that the current sign-in and sign-out controls are
+disabled placeholders. The production runner image does not include the
+builder's complete development dependencies or test source; run Vitest in the
+builder image, not the production image.
+
+### Results and limits
+
+The recorded focused results are: auth API tests, **7 passed**; selected case
+approval tests, **7 passed**; and frontend auth UI tests in the Docker builder,
+**2 passed**. These are focused test results, not evidence that the full case
+suite passes.
+
+The following work remains:
+
+- The full case service suite was not verified as part of these results.
+- Database-backed approval tests still need review; some existing integration
+  tests use identity headers rather than bearer tokens.
+- Real Keycloak token issuance/JWKS retrieval and Kong authorization-header
+  forwarding were not tested together in a gateway integration run.
+- Browser login/callback, token storage or refresh, route protection, and
+  Keycloak logout are not implemented. The frontend tests cover disabled
+  placeholders only, not browser login or logout.
+
 ## Run the case service suite
 
 Docker is the canonical runtime:
