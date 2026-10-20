@@ -1,3 +1,4 @@
+from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from typing import Iterator
 
@@ -6,7 +7,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
-from app.auth import TokenVerifier, get_verifier
+from app.auth import LEEWAY_SECONDS, TokenVerifier, get_verifier
 from app.main import app
 
 client = TestClient(app)
@@ -83,3 +84,53 @@ def test_auth_me_rejects_token_signed_by_different_private_key(
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Invalid or expired token"
+def test_auth_me_requires_authorization_header(auth_client: TestClient) -> None:
+    response = auth_client.get("/auth/me")
+
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_auth_me_rejects_expired_token_beyond_leeway(
+    auth_client: TestClient,
+    token_material: tuple[dict[str, object], rsa.RSAPrivateKey, rsa.RSAPrivateKey, rsa.RSAPublicKey],
+) -> None:
+    baseline_claims, signing_key, _, _ = token_material
+    claims = deepcopy(baseline_claims)
+    claims["exp"] = datetime.now(timezone.utc) - timedelta(seconds=LEEWAY_SECONDS + 60)
+    token = jwt.encode(claims, signing_key, algorithm="RS256")
+
+    response = auth_client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid or expired token"
+
+
+def test_auth_me_forbids_valid_token_without_supported_role(
+    auth_client: TestClient,
+    token_material: tuple[dict[str, object], rsa.RSAPrivateKey, rsa.RSAPrivateKey, rsa.RSAPublicKey],
+) -> None:
+    baseline_claims, signing_key, _, _ = token_material
+    claims = deepcopy(baseline_claims)
+    claims["realm_access"] = {"roles": ["unsupported"]}
+    token = jwt.encode(claims, signing_key, algorithm="RS256")
+
+    response = auth_client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "ReTedAI role required"
+
+
+def test_auth_me_filters_unsupported_role_from_valid_token(
+    auth_client: TestClient,
+    token_material: tuple[dict[str, object], rsa.RSAPrivateKey, rsa.RSAPrivateKey, rsa.RSAPublicKey],
+) -> None:
+    baseline_claims, signing_key, _, _ = token_material
+    claims = deepcopy(baseline_claims)
+    claims["realm_access"] = {"roles": ["analyst", "unsupported"]}
+    token = jwt.encode(claims, signing_key, algorithm="RS256")
+
+    response = auth_client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 200
+    assert response.json()["roles"] == ["analyst"]
