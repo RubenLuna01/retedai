@@ -1,11 +1,11 @@
 import asyncio
-import importlib
 from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app import auth, case_client, llm, main, rag, schemas
 from app.main import app
 
 CASE_ID = UUID("12345678-1234-5678-1234-567812345678")
@@ -13,34 +13,6 @@ CASE_ID = UUID("12345678-1234-5678-1234-567812345678")
 
 @pytest.fixture
 def analysis_api():
-    auth = pytest.importorskip(
-        "app.auth",
-        reason="PENDING: SCRUM-38 analysis endpoint and authentication code are not on this branch",
-    )
-    case_client = pytest.importorskip(
-        "app.case_client",
-        reason="PENDING: SCRUM-38 analysis endpoint and case client are not on this branch",
-    )
-    llm = pytest.importorskip(
-        "app.llm",
-        reason="PENDING: SCRUM-38 structured analysis provider is not on this branch",
-    )
-    rag = pytest.importorskip(
-        "app.rag",
-        reason="PENDING: SCRUM-38 case analysis orchestration is not on this branch",
-    )
-    schemas = pytest.importorskip(
-        "app.schemas",
-        reason="PENDING: SCRUM-38 analysis response schema is not on this branch",
-    )
-    main = importlib.import_module("app.main")
-
-    if not any(
-        route.path == "/cases/{case_id}/analyze" and "POST" in route.methods
-        for route in app.routes
-    ):
-        pytest.skip("PENDING: POST /cases/{case_id}/analyze is not implemented")
-
     user = auth.CurrentUser(id="test-user", roles=["analyst"], token="test-token")
     previous_overrides = app.dependency_overrides.copy()
     app.dependency_overrides[auth.get_current_user] = lambda: user
