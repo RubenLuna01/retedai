@@ -6,8 +6,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from .auth import CurrentUser, get_current_user
-from .case_client import CaseNotFound, CaseServiceUnavailable, DownstreamAuthError
-from .db import AnalysisStoreUnavailable
+from .case_client import CaseNotFound, CaseServiceUnavailable, DownstreamAuthError, fetch_case
+from .db import AnalysisStoreUnavailable, get_latest_analysis
 from .llm import AnalysisProviderError
 from .rag import analyze_case, diagnose
 from .schemas import AnalysisResponse
@@ -97,3 +97,39 @@ async def create_case_analysis(
     except AnalysisStoreUnavailable as error:
         logger.warning("Saving the analysis failed for case %s: %s", parsed_case_id, error)
         raise HTTPException(status_code=503, detail="Analysis could not be saved") from error
+
+
+@app.get(
+    "/cases/{case_id}/analysis",
+    response_model=AnalysisResponse,
+    summary="Get the latest saved analysis for a case",
+    response_description="The newest saved analysis for this case; the model is never called",
+    responses={
+        404: {"description": "Case not found, or the case has no saved analysis yet"},
+        503: {"description": "The Case service or the analysis store is unavailable"},
+    },
+)
+async def get_case_analysis(
+    case_id: str, user: CurrentUser = Depends(get_current_user)
+) -> AnalysisResponse:
+    """Check the caller can read the case, then return its newest saved analysis."""
+    try:
+        parsed_case_id = UUID(case_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail="Case not found") from error
+
+    try:
+        await fetch_case(parsed_case_id, user.authorization)
+        analysis = await get_latest_analysis(parsed_case_id)
+    except CaseNotFound as error:
+        raise HTTPException(status_code=404, detail="Case not found") from error
+    except CaseServiceUnavailable as error:
+        logger.warning("Case service unavailable for case %s: %s", parsed_case_id, error)
+        raise HTTPException(status_code=503, detail="Case service is unavailable") from error
+    except AnalysisStoreUnavailable as error:
+        logger.warning("Reading the analysis failed for case %s: %s", parsed_case_id, error)
+        raise HTTPException(status_code=503, detail="Analysis store is unavailable") from error
+
+    if analysis is None:
+        raise HTTPException(status_code=404, detail="No analysis yet")
+    return analysis

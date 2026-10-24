@@ -63,3 +63,17 @@ async def save_analysis(
         ),
     )
     return AnalysisResponse(**row)
+
+
+async def get_latest_analysis(case_id: UUID) -> AnalysisResponse | None:
+    """Return this case's newest saved run, or None; never another case's row."""
+    row = await _fetch_one(
+        f"""
+        SELECT {_COLUMNS} FROM ai_svc.analyses
+        WHERE case_id = %s
+        ORDER BY generated_at DESC
+        LIMIT 1
+        """,
+        (case_id,),
+    )
+    return AnalysisResponse(**row) if row else None
