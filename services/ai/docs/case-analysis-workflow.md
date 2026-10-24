@@ -28,14 +28,12 @@ AI service :8002
   5. return the saved analysis to the page
 ```
 
-### Dependency: saving the analysis (SCRUM-23)
+### Saving the analysis (SCRUM-23, SCRUM-24)
 
-Following the team's database architecture document, the endpoint depends on `save_analysis`, the repository function Dipesh is building in SCRUM-23:
+Following the team's database architecture document, the endpoint saves each run with `save_analysis` in `app/db.py`, against the `ai_svc.analyses` rules from SCRUM-23:
 
 - **Save before success.** The AI service calls `save_analysis` with the validated analysis and returns success to the page only after the row is saved in `ai_svc.analyses`.
 - **Save nothing on failure.** If OpenAI fails or returns an invalid analysis, `save_analysis` is not called and no row is written. The same applies when the case does not exist or the Case service is unavailable.
-
-*Dependency, awaiting implementation:* `save_analysis` does not exist yet, so the current endpoint returns the analysis without saving it.
 
 - The page is part of the Next.js app in `web/`. It calls only the relative path `/api/ai/...`; Kong routes it to the AI service.
 - The browser never talks to OpenAI, the Case service or the database, and no provider key reaches the browser.
@@ -165,7 +163,6 @@ These parts of the design differ from the current endpoint. They are proposals a
 
 | Proposal | Current endpoint | Why |
 | --- | --- | --- |
-| Call `save_analysis` (SCRUM-23) before returning success; save nothing if the provider fails | Returns the analysis without saving it | Required by the team's database architecture document |
 | Return `201 Created` | Returns `200 OK` | Each run creates a new analysis, so `201` describes the result correctly |
 | Include `id` in the response | Not returned | Lets the page and other services refer to this specific analysis |
 | Include `requested_by` in the response | Not returned | Records which user ran the analysis; matches the `requested_by` column |
@@ -174,7 +171,7 @@ These parts of the design differ from the current endpoint. They are proposals a
 | Case text in delimiters; `SYSTEM_PROMPT` says to treat it as data | No delimiters; `SYSTEM_PROMPT` has no such rule | Defends against prompt injection |
 | Send the 5 most recent comment bodies | Comments are not in the prompt | The ticket asks for previous comments |
 
-`id` and `requested_by` come from saving the analysis to `ai_svc.analyses` (SCRUM-23). Until that lands, the endpoint keeps returning `200` without them.
+`id` and `requested_by` are saved in `ai_svc.analyses` but not yet returned: adding them changes `schemas.py`, deferred until SCRUM-40 merges. Until then, the endpoint keeps returning `200` without them.
 
 ## Acceptance criteria
 
