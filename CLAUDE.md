@@ -8,7 +8,7 @@ Read this file before editing, running, testing, committing, or proposing change
 - `web/` is a Next.js 16 TypeScript App Router application. Its `app/api/` route handlers are a direct-port development fallback, not the primary Compose gateway.
 - `services/auth/` owns `GET /auth/me` and the shared Keycloak token verifier `app/auth.py`, which is copied unchanged into case, ai, and knowledge. There are no development tokens or authentication bypasses.
 - `services/case/` owns case state, comments, actions, approval, and the future RabbitMQ publisher.
-- `services/ai/` owns retrieval orchestration, prompts, and Anthropic/OpenAI calls. It has no database.
+- `services/ai/` owns retrieval orchestration, prompts, Anthropic/OpenAI calls, and saved analyses in its own `ai_svc` schema.
 - `services/knowledge/` owns documents, chunks, embeddings, and hybrid search.
 - `services/automation/` owns the only action whitelist, execution seam, and audit records. Execution is disabled by default.
 - `db/` owns PostgreSQL schemas, pgvector initialization, and demo seed data.
