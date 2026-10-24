@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from .auth import CurrentUser, get_current_user
 from .case_client import CaseNotFound, CaseServiceUnavailable, DownstreamAuthError
+from .db import AnalysisStoreUnavailable
 from .llm import AnalysisProviderError
 from .rag import analyze_case, diagnose
 from .schemas import AnalysisResponse
@@ -69,13 +70,13 @@ async def create_diagnosis(
     responses={
         404: {"description": "Case not found"},
         502: {"description": "The AI provider failed or returned an invalid analysis"},
-        503: {"description": "The Case service is unavailable"},
+        503: {"description": "The Case service is unavailable, or the analysis could not be saved"},
     },
 )
 async def create_case_analysis(
     case_id: str, user: CurrentUser = Depends(get_current_user)
 ) -> AnalysisResponse:
-    """Read the case, gather knowledge context, and return a structured analysis."""
+    """Read the case, gather knowledge context, and save and return a structured analysis."""
     try:
         parsed_case_id = UUID(case_id)
     except ValueError as error:
@@ -93,3 +94,6 @@ async def create_case_analysis(
         raise HTTPException(
             status_code=502, detail="AI analysis is currently unavailable"
         ) from error
+    except AnalysisStoreUnavailable as error:
+        logger.warning("Saving the analysis failed for case %s: %s", parsed_case_id, error)
+        raise HTTPException(status_code=503, detail="Analysis could not be saved") from error
