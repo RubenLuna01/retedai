@@ -1,11 +1,11 @@
 import os
-from datetime import datetime, timezone
 from uuid import UUID
 
 import httpx
 
 from .auth import CurrentUser
 from .case_client import DownstreamAuthError, fetch_case
+from .db import save_analysis
 from .llm import call_llm, call_openai_analysis
 from .prompts import build_case_analysis_prompt, build_prompt
 from .schemas import AnalysisResponse
@@ -51,11 +51,4 @@ async def analyze_case(case_id: UUID, user: CurrentUser) -> AnalysisResponse:
         f"{case['title']} {case['description']}", user.authorization
     )
     result, model = await call_openai_analysis(build_case_analysis_prompt(case, context))
-    return AnalysisResponse(
-        case_id=case_id,
-        causes=result.causes,
-        recommendations=result.recommendations,
-        sources=sources,
-        source_model=model,
-        generated_at=datetime.now(timezone.utc),
-    )
+    return await save_analysis(case_id, user.id, result, sources, model)
