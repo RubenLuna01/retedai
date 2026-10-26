@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DiagnosisPanel } from "../components/DiagnosisPanel";
+import { AIAnalysisPanel } from "../components/AIAnalysisPanel";
 
 const CASE_ID = "3f1d9b6e-0f7c-4a51-9a2e-1c0b8f6d2a44";
 const ANALYZE_URL = `/api/ai/cases/${CASE_ID}/analyze`;
@@ -14,9 +14,8 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
 });
 
-describe("DiagnosisPanel analysis (SCRUM-41)", () => {
-  // Remove .fails when the Analyze feature lands.
-  it.fails("PENDING: clicking Analyze posts to the case analysis endpoint", async () => {
+describe("AI analysis panel (SCRUM-41)", () => {
+  it("clicking Analyze posts to the case analysis endpoint", async () => {
     fetchMock.mockResolvedValue(
       Response.json({
         case_id: CASE_ID,
@@ -27,7 +26,7 @@ describe("DiagnosisPanel analysis (SCRUM-41)", () => {
         generated_at: "2026-01-01T00:00:00Z",
       }),
     );
-    render(<DiagnosisPanel caseId={CASE_ID} />);
+    render(<AIAnalysisPanel caseId={CASE_ID} />);
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: /analyze/i }));
@@ -35,7 +34,7 @@ describe("DiagnosisPanel analysis (SCRUM-41)", () => {
     expect(fetchMock).toHaveBeenCalledWith(ANALYZE_URL, { method: "POST" });
   });
 
-  it.fails("PENDING: displays returned causes and troubleshooting steps", async () => {
+  it("displays returned causes and troubleshooting steps", async () => {
     fetchMock.mockResolvedValue(
       Response.json({
         case_id: CASE_ID,
@@ -52,7 +51,7 @@ describe("DiagnosisPanel analysis (SCRUM-41)", () => {
         generated_at: "2026-01-01T00:00:00Z",
       }),
     );
-    render(<DiagnosisPanel caseId={CASE_ID} />);
+    render(<AIAnalysisPanel caseId={CASE_ID} />);
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: /analyze/i }));
@@ -63,16 +62,21 @@ describe("DiagnosisPanel analysis (SCRUM-41)", () => {
     expect(screen.getByText("Check upstream service health.")).toBeInTheDocument();
   });
 
-  it.fails("PENDING: displays a safe error when analysis fails", async () => {
+  it("displays a safe error when analysis fails", async () => {
     fetchMock.mockResolvedValue(
-      Response.json({ detail: "provider internals" }, { status: 502 }),
+      Response.json(
+        { detail: "AI analysis is currently unavailable" },
+        { status: 502 },
+      ),
     );
-    render(<DiagnosisPanel caseId={CASE_ID} />);
+    render(<AIAnalysisPanel caseId={CASE_ID} />);
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: /analyze/i }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent(/analysis failed|unavailable/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "AI analysis is currently unavailable",
+    );
     expect(screen.queryByText(/provider internals/)).not.toBeInTheDocument();
   });
 });

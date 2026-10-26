@@ -1,5 +1,6 @@
 import asyncio
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
@@ -54,14 +55,28 @@ def test_analyze_case_returns_structured_result(analysis_api, monkeypatch) -> No
         assert "Matched runbook" in prompt
         return result, "test-model"
 
+    saved_analysis = analysis_api.schemas.AnalysisResponse(
+        case_id=CASE_ID,
+        causes=result.causes,
+        recommendations=result.recommendations,
+        sources=["runbook-1"],
+        source_model="test-model",
+        generated_at="2026-01-01T00:00:00Z",
+    )
+    save_analysis = AsyncMock(return_value=saved_analysis)
+
     monkeypatch.setattr(analysis_api.rag, "fetch_case", fake_fetch_case)
     monkeypatch.setattr(analysis_api.rag, "search_knowledge", fake_search_knowledge)
     monkeypatch.setattr(
         analysis_api.rag, "call_openai_analysis", fake_call_openai_analysis
     )
+    monkeypatch.setattr(analysis_api.rag, "save_analysis", save_analysis)
 
     response = analysis_api.client.post(f"/cases/{CASE_ID}/analyze")
 
+    save_analysis.assert_awaited_once_with(
+        CASE_ID, "test-user", result, ["runbook-1"], "test-model"
+    )
     assert response.status_code == 200
     assert response.json()["case_id"] == str(CASE_ID)
     assert response.json()["causes"] == result.causes
