@@ -2,5 +2,5 @@ export function AnalysisError({ message }: { message: string | null }) {
     if (!message) {
         return null;
     }
-    return( <p role="alert">{message}</p> );
+    return( <p className="error" role="alert">{message}</p> );
 }
