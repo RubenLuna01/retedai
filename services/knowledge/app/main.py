@@ -1,9 +1,9 @@
-from fastapi import Depends, FastAPI, Query, status
+from fastapi import Depends, FastAPI, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from .auth import get_current_user, require_roles
-from .db import repository
-from .models import Document, SearchResult
+from .db import KnowledgeStoreUnavailable, repository
+from .models import Document, SearchResult, SourceType
 from .search import search
 
 app = FastAPI(title="reTedAI Knowledge Service", version="0.1.0")
@@ -12,6 +12,12 @@ app = FastAPI(title="reTedAI Knowledge Service", version="0.1.0")
 class CreateDocumentRequest(BaseModel):
     title: str = Field(min_length=3, max_length=200)
     content: str = Field(min_length=10)
+    source_type: SourceType = "doc"
+    source_ref: str | None = Field(default=None, max_length=255)
+
+
+def _store_unavailable() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Knowledge store is unavailable")
 
 
 @app.get("/health")
@@ -26,7 +32,10 @@ def health() -> dict[str, str]:
     dependencies=[Depends(require_roles("admin"))],
 )
 def create_document(payload: CreateDocumentRequest) -> Document:
-    return repository.add(payload.title, payload.content)
+    try:
+        return repository.add(payload.title, payload.content, payload.source_type, payload.source_ref)
+    except KnowledgeStoreUnavailable as error:
+        raise _store_unavailable() from error
 
 
 @app.get("/search", response_model=list[SearchResult], dependencies=[Depends(get_current_user)])
