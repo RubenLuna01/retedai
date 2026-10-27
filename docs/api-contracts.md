@@ -45,8 +45,11 @@ See [AI case analysis workflow](../services/ai/docs/case-analysis-workflow.md) f
 ## Knowledge service — `:8003`
 
 - `GET /health` — service status.
-- `POST /documents` — `{ "title": string, "content": string }`; embeds and stores a document.
-- `GET /search?q=...` — ranked results with `id`, `title`, `content`, and `score`.
+- `POST /documents` — `{ "title": string, "content": string, "source_type"?: "runbook" | "past_case" | "doc", "source_ref"?: string }`; `source_type` defaults to `doc`, and `source_ref` holds the case id for a past case. Requires the `admin` role. Stores the document and its embedded chunk in `knowledge_svc` and returns `201` with `{ id, source_type, source_ref, title, content, chunks }`. Errors: `422` for invalid fields, `503` when the knowledge store is unavailable.
+- `GET /search?q=...` — `q` is 1–500 characters; a document matches when its title or content contains any query word (English stemming, stop words ignored). Returns up to 10 results `{ id, type, title, snippet, content, score }`, only for documents whose `allowed_roles` include one of the caller's roles. No match, or a query of only stop words or punctuation, returns `200` with `[]`. Errors: `422` for a missing, empty or over-long `q`, `503` when the knowledge store is unavailable, plus the `401`/`403` token errors.
+  - `score` combines the keyword rank of the document (`0.9 × ts_rank_cd`, title words weighted over content words) with its best chunk's vector similarity (`0.1`), rounded to 4 decimals. Results are sorted by `score` descending; ties go to runbooks, then past cases, then docs, then the most recently updated, then `id`, so the same query always returns the same order. The ranking runs in PostgreSQL, so ordering can only be verified by an `integration` test.
+  - `snippet` is a `ts_headline` extract of `content` of at most 240 visible characters, cut at a word boundary and ending in `…` when shortened. It is HTML-escaped; the only markup it contains is `<mark>…</mark>` around matched words, so it is safe to render as HTML. When only the title matches, the snippet is the start of the content with no highlights.
+  - `content` is the full document text, used by the AI service as context.
 
 ## Automation service — `:8004`
 
