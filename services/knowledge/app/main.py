@@ -1,7 +1,7 @@
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
-from .auth import get_current_user, require_roles
+from .auth import CurrentUser, get_current_user, require_roles
 from .db import KnowledgeStoreUnavailable, repository
 from .models import Document, SearchResult, SourceType
 from .search import search
@@ -38,6 +38,12 @@ def create_document(payload: CreateDocumentRequest) -> Document:
         raise _store_unavailable() from error
 
 
-@app.get("/search", response_model=list[SearchResult], dependencies=[Depends(get_current_user)])
-def search_documents(q: str = Query(min_length=1, max_length=500)) -> list[SearchResult]:
-    return search(q)
+@app.get("/search", response_model=list[SearchResult])
+def search_documents(
+    q: str = Query(min_length=1, max_length=500),
+    user: CurrentUser = Depends(get_current_user),
+) -> list[SearchResult]:
+    try:
+        return search(q, user.roles)
+    except KnowledgeStoreUnavailable as error:
+        raise _store_unavailable() from error

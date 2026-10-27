@@ -22,6 +22,8 @@ class Document(BaseModel):
 
 class SearchResult(BaseModel):
     id: str
+    type: SourceType
     title: str
+    snippet: str  # HTML-escaped; only <mark> tags, at most SNIPPET_MAX_CHARS visible characters
     content: str
     score: float
