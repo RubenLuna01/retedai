@@ -1,7 +1,9 @@
 """PostgreSQL integration tests for saved AI analyses."""
 
 import asyncio
+import json
 import os
+from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 import pytest
@@ -93,6 +95,48 @@ def test_save_and_retrieve_analysis_preserves_content() -> None:
         assert [recommendation.model_dump() for recommendation in retrieved.recommendations] == [
             recommendation.model_dump() for recommendation in result.recommendations
         ]
+    finally:
+        with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
+            connection.execute(
+                "DELETE FROM ai_svc.analyses WHERE requested_by = %s",
+                (requested_by,),
+            )
+
+
+def test_save_analysis_sets_server_generated_at() -> None:
+    case_id = UUID("12345678-1234-5678-1234-567812345678")
+    requested_by = f"integration-{uuid4().hex}"
+    old_timestamp = datetime(2000, 1, 1, tzinfo=timezone.utc)
+    psycopg = pytest.importorskip("psycopg")
+
+    try:
+        with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
+            connection.execute(
+                """
+                INSERT INTO ai_svc.analyses
+                    (id, case_id, requested_by, causes, recommendations, sources,
+                     source_model, generated_at)
+                VALUES (%s, %s, %s, %s::jsonb, %s::jsonb, %s::jsonb, %s, %s)
+                """,
+                (
+                    uuid4(),
+                    case_id,
+                    requested_by,
+                    json.dumps(["A timestamped integration-test cause."]),
+                    json.dumps([{"step": 3, "text": "Verify the server timestamp."}]),
+                    json.dumps([]),
+                    "integration-test-model",
+                    old_timestamp,
+                ),
+            )
+            stored = connection.execute(
+                "SELECT generated_at FROM ai_svc.analyses WHERE requested_by = %s",
+                (requested_by,),
+            ).fetchone()
+
+        assert stored is not None
+        assert stored[0] != old_timestamp
+        assert stored[0] > old_timestamp
     finally:
         with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
             connection.execute(
