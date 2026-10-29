@@ -1,16 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { AnalysisError } from "./AnalysisError";
 
 type AnalysisResponse = {
   causes: string[];
   recommendations: { step: number; text: string }[];
   source_model: string;
+  generated_at: string;
 };
 
 function isAnalysisResponse(value: unknown): value is AnalysisResponse {
-  if (typeof value !== "object" || value === null || !("causes" in value) || !("recommendations" in value) || !("source_model" in value)) {
+  if (typeof value !== "object" || value === null || !("causes" in value) || !("recommendations" in value) || !("source_model" in value) || !("generated_at" in value)) {
     return false;
   }
 
@@ -25,7 +26,9 @@ function isAnalysisResponse(value: unknown): value is AnalysisResponse {
       && "text" in recommendation
       && typeof recommendation.text === "string",
     )
-    && typeof value.source_model === "string";
+    && typeof value.source_model === "string"
+    && typeof value.generated_at === "string"
+    && !Number.isNaN(Date.parse(value.generated_at));
 }
 
 async function readErrorMessage(response: Response): Promise<string> {
@@ -45,8 +48,56 @@ async function readErrorMessage(response: Response): Promise<string> {
 
 export function AIAnalysisPanel({ caseId }: { caseId: string }) {
   const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let ignore = false;
+
+    async function displayMostRecentAnalysis() {
+      setIsLoading(true);
+      setAnalysis(null);
+      setMessage(null);
+
+      try {
+        // TODO (frontend auth task): use the shared authenticated request helper here.
+        // The AI service requires a valid bearer token; do not bypass authentication.
+        const response = await fetch(`/api/ai/cases/${encodeURIComponent(caseId)}/analysis`, {
+          cache: "no-store",
+        });
+        const result: unknown = await response.json();
+        if (ignore) return;
+
+        if (!response.ok) {
+          if (response.status === 404 && typeof result === "object" && result !== null
+            && "detail" in result && result.detail === "No analysis yet") {
+            return;
+          }
+          throw new Error("Could not load saved analysis.");
+        }
+
+        if (!isAnalysisResponse(result)) {
+          setMessage("The analysis service returned an invalid response. Please try again.");
+          return;
+        }
+
+        setAnalysis(result);
+      } catch {
+        if (!ignore) {
+          setMessage("Could not load saved analysis. Please try again.");
+        }
+      } finally {
+        if (!ignore) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void displayMostRecentAnalysis();
+    return () => {
+      ignore = true;
+    };
+  }, [caseId]);
 
   async function analyzeCase() {
     setIsLoading(true);
@@ -94,20 +145,30 @@ export function AIAnalysisPanel({ caseId }: { caseId: string }) {
       <p className="muted">Review possible causes and recommended troubleshooting steps for this case.</p>
       <div className="analysisActions">
         <button type="button" onClick={analyzeCase} disabled={isLoading}>
-          {isLoading ? "Analyzing..." : analysis ? "Re-analyze" : "Analyze with AI"}
+          {isLoading ? "Please wait..." : analysis ? "Re-analyze" : "Analyze with AI"}
         </button>
         {isLoading && (
           <span className="analysisLoading" role="status">
             <span className="analysisSpinner" aria-hidden="true" />
-            Analysis is running. This may take a moment.
+            Loading analysis. This may take a moment.
           </span>
         )}
       </div>
 
       <AnalysisError message={message} />
 
+      {!isLoading && !analysis && !message && (
+        <p className="muted">No analysis yet. Select Analyze with AI to create one.</p>
+      )}
+
       {analysis && (
         <div className="analysisResults" aria-live="polite">
+          <p className="muted">
+            Last analyzed:{" "}
+            <time dateTime={analysis.generated_at}>
+              {new Date(analysis.generated_at).toLocaleString()}
+            </time>
+          </p>
           {analysis.source_model === "local" && (
             <p className="muted">This is generic guidance because an AI provider is not configured.</p>
           )}
