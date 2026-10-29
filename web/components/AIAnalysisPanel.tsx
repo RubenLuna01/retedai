@@ -7,10 +7,11 @@ type AnalysisResponse = {
   causes: string[];
   recommendations: { step: number; text: string }[];
   source_model: string;
+  generated_at: string;
 };
 
 function isAnalysisResponse(value: unknown): value is AnalysisResponse {
-  if (typeof value !== "object" || value === null || !("causes" in value) || !("recommendations" in value) || !("source_model" in value)) {
+  if (typeof value !== "object" || value === null || !("causes" in value) || !("recommendations" in value) || !("source_model" in value) || !("generated_at" in value)) {
     return false;
   }
 
@@ -25,7 +26,9 @@ function isAnalysisResponse(value: unknown): value is AnalysisResponse {
       && "text" in recommendation
       && typeof recommendation.text === "string",
     )
-    && typeof value.source_model === "string";
+    && typeof value.source_model === "string"
+    && typeof value.generated_at === "string"
+    && !Number.isNaN(Date.parse(value.generated_at));
 }
 
 async function readErrorMessage(response: Response): Promise<string> {
