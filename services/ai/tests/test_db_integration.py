@@ -143,3 +143,58 @@ def test_save_analysis_sets_server_generated_at() -> None:
                 "DELETE FROM ai_svc.analyses WHERE requested_by = %s",
                 (requested_by,),
             )
+
+
+def test_analyses_are_isolated_by_case() -> None:
+    first_case_id = UUID("12345678-1234-5678-1234-567812345678")
+    second_case_id = UUID("87654321-4321-8765-4321-876543218765")
+    requested_by = f"integration-{uuid4().hex}"
+    first_result = AnalysisResult(
+        causes=["First case cause."],
+        recommendations=[{"step": 1, "text": "Fix the first case."}],
+    )
+    second_result = AnalysisResult(
+        causes=["Second case cause."],
+        recommendations=[{"step": 2, "text": "Fix the second case."}],
+    )
+    psycopg = pytest.importorskip("psycopg")
+
+    async def save_retrieve_and_close_pool():
+        try:
+            await db.save_analysis(
+                first_case_id, requested_by, first_result, [], "integration-test-model"
+            )
+            await db.save_analysis(
+                second_case_id, requested_by, second_result, [], "integration-test-model"
+            )
+            return (
+                await db.get_latest_analysis(first_case_id),
+                await db.get_latest_analysis(second_case_id),
+            )
+        finally:
+            if db._pool is not None:
+                await db._pool.close()
+                db._pool = None
+
+    try:
+        first, second = asyncio.run(save_retrieve_and_close_pool())
+
+        assert first is not None
+        assert first.case_id == first_case_id
+        assert first.causes == first_result.causes
+        assert [item.model_dump() for item in first.recommendations] == [
+            item.model_dump() for item in first_result.recommendations
+        ]
+
+        assert second is not None
+        assert second.case_id == second_case_id
+        assert second.causes == second_result.causes
+        assert [item.model_dump() for item in second.recommendations] == [
+            item.model_dump() for item in second_result.recommendations
+        ]
+    finally:
+        with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
+            connection.execute(
+                "DELETE FROM ai_svc.analyses WHERE requested_by = %s",
+                (requested_by,),
+            )
