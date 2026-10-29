@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 
 type SearchResult = {
   id: string;
@@ -11,6 +11,34 @@ type SearchResult = {
   snippet?: string;
   relevanceScore?: number;
 };
+
+function renderSnippet(snippet: string): ReactNode[] {
+  const parts = snippet.split(/(<mark>|<\/mark>)/g);
+  let highlighted = false;
+
+  return parts.map((part, index) => {
+    if (part === "<mark>") {
+      highlighted = true;
+      return null;
+    }
+    if (part === "</mark>") {
+      highlighted = false;
+      return null;
+    }
+
+    const text = part.replace(/&(lt|gt|quot|#x27|amp);/g, (entity) => {
+      switch (entity) {
+        case "&lt;": return "<";
+        case "&gt;": return ">";
+        case "&quot;": return '"';
+        case "&#x27;": return "'";
+        default: return "&";
+      }
+    });
+
+    return highlighted ? <mark key={index}>{text}</mark> : text;
+  });
+}
 
 export default function KnowledgePage() {
   const [query, setQuery] = useState("");
@@ -106,7 +134,7 @@ export default function KnowledgePage() {
                 </span>
               </div>
               <h3>{result.title}</h3>
-              <p>{result.snippet ?? result.content}</p>
+              <p>{result.snippet !== undefined ? renderSnippet(result.snippet) : result.content}</p>
               <span className="knowledgeResultId">ID: {result.id}</span>
             </article>
           ))}
