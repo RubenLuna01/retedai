@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { AnalysisError } from "./AnalysisError";
 
 type AnalysisResponse = {
@@ -47,6 +47,45 @@ export function AIAnalysisPanel({ caseId }: { caseId: string }) {
   const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+useEffect(() => {
+  let ignore = false;
+
+  async function displayMostRecentAnalysis(){
+    setIsLoading(true);
+    try{
+      const response = await fetch(`/api/ai/cases/${encodeURIComponent(caseId)}/analysis`)
+
+      const result = await response.json()
+      if (!response.ok) {
+        if (response.status === 404 && result.detail === "No analysis yet"){
+          setAnalysis(null);
+          setMessage(null);
+          return;
+        }
+        throw new Error ("Could not load saved anlysis.")
+      }
+      if (!isAnalysisResponse(result)) {
+        setMessage("The analysis service returned an invalid response. Please try again.");
+        return;
+      }
+
+      setAnalysis(result);
+      setMessage(null)
+    } 
+    
+    catch{ 
+      setMessage("could not load saved analysis. Please try again.")
+    }
+    finally{
+      if (!ignore){
+        setIsLoading(false);
+      }
+    }
+
+  }
+  void displayMostRecentAnalysis();
+}, [caseId]);
 
   async function analyzeCase() {
     setIsLoading(true);
