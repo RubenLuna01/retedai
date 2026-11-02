@@ -1,12 +1,13 @@
+"use client";
+
+import {useEffect, useState} from "react";
 import { type CaseSummary } from "../components/CaseCard";
 import { CaseList } from "../components/CaseList";
-import { serviceFetch } from "../lib/services";
-
-export const dynamic = "force-dynamic";
+import { authenticatedFetch } from "@/lib/authenticated-fetch";
 
 async function getCases(): Promise<CaseSummary[] | null> {
   try {
-    const response = await serviceFetch("case", "/cases");
+    const response = await authenticatedFetch("api/cases");
     if (!response.ok) return null;
     const cases: unknown = await response.json();
     if (!Array.isArray(cases) || !cases.every((item) =>
@@ -23,8 +24,21 @@ async function getCases(): Promise<CaseSummary[] | null> {
   }
 }
 
-export default async function CasesPage() {
-  const cases = await getCases();
+export default function CasesPage() {
+  const [cases, setCases] = useState<CaseSummary[] | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let ignore = false;
+    void getCases().then((result) => {
+      if (ignore) return;
+      setCases(result);
+      setIsLoading(false);
+    });
+    return () => { ignore = true; };
+  }, []);
+
+  if (isLoading) return <p role="status">Loading cases…</p>;
   return (
     <>
       {cases === null ? (
