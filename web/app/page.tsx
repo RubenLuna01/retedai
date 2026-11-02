@@ -7,7 +7,7 @@ import { authenticatedFetch } from "@/lib/authenticated-fetch";
 
 async function getCases(): Promise<CaseSummary[] | null> {
   try {
-    const response = await authenticatedFetch("api/cases");
+    const response = await authenticatedFetch("/api/cases");
     if (!response.ok) return null;
     const cases: unknown = await response.json();
     if (!Array.isArray(cases) || !cases.every((item) =>

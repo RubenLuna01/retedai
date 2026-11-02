@@ -1,5 +1,7 @@
 "use client";
 
+import { authenticatedFetch } from "@/lib/authenticated-fetch";
+
 import { useState, useEffect } from "react";
 import { AnalysisError } from "./AnalysisError";
 
@@ -60,9 +62,7 @@ export function AIAnalysisPanel({ caseId }: { caseId: string }) {
       setMessage(null);
 
       try {
-        // TODO (frontend auth task): use the shared authenticated request helper here.
-        // The AI service requires a valid bearer token; do not bypass authentication.
-        const response = await fetch(`/api/ai/cases/${encodeURIComponent(caseId)}/analysis`, {
+        const response = await authenticatedFetch(`/api/ai/cases/${encodeURIComponent(caseId)}/analysis`, {
           cache: "no-store",
         });
         const result: unknown = await response.json();
@@ -104,7 +104,7 @@ export function AIAnalysisPanel({ caseId }: { caseId: string }) {
     setMessage(null);
 
     try {
-      const response = await fetch(`/api/ai/cases/${encodeURIComponent(caseId)}/analyze`, {
+      const response = await authenticatedFetch(`/api/ai/cases/${encodeURIComponent(caseId)}/analyze`, {
         method: "POST",
       });
 

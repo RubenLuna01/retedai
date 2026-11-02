@@ -1,5 +1,7 @@
 "use client";
 
+import { authenticatedFetch } from "@/lib/authenticated-fetch";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -16,7 +18,7 @@ export function CaseAssignment({ caseId, assignedEngineer }: { caseId: string; a
   useEffect(() => {
     async function loadEngineers() {
       try {
-        const response = await fetch("/api/engineers");
+        const response = await authenticatedFetch("/api/engineers");
         if (!response.ok) throw new Error("engineer request failed");
         setEngineers(await response.json());
       } catch {
@@ -33,7 +35,7 @@ export function CaseAssignment({ caseId, assignedEngineer }: { caseId: string; a
     setIsSaving(true);
     setMessage("");
     try {
-      const response = await fetch(`/api/cases/${caseId}/assign`, {
+      const response = await authenticatedFetch(`/api/cases/${caseId}/assign`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ assignee_id: selectedEngineer }),
