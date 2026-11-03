@@ -8,6 +8,6 @@ export async function authenticatedFetch(
 ): Promise<Response> {
   const token = await getAccessToken();
   const headers = new Headers(init.headers);
-  headers.set("authorization", `Bearer ${token}`);
+  headers.set("authorization", "Bearer " + token);
   return fetch(input, { ...init, headers });
 }
