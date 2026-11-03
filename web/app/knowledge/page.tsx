@@ -1,5 +1,7 @@
 "use client";
 
+import { authenticatedFetch } from "@/lib/authenticated-fetch";
+
 import { type FormEvent, type ReactNode, useState } from "react";
 
 type SearchResult = {
@@ -55,7 +57,7 @@ export default function KnowledgePage() {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(
+      const response = await authenticatedFetch(
         `/api/knowledge/search?q=${encodeURIComponent(trimmedQuery)}`,
       );
       if (!response.ok) {

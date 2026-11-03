@@ -1,5 +1,7 @@
 "use client";
 
+import { authenticatedFetch } from "@/lib/authenticated-fetch";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -29,7 +31,7 @@ export function CaseEditForm({ caseId, initialTitle, initialDescription, initial
     setIsSaving(true);
     setMessage("");
     try {
-      const response = await fetch(`/api/cases/${caseId}`, {
+      const response = await authenticatedFetch(`/api/cases/${caseId}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ title: title.trim(), description: description.trim(), priority, status }),
