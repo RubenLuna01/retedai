@@ -11,9 +11,11 @@ export const metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <AuthProvider>
-        <AuthProvider>{children}</AuthProvider>
-      </AuthProvider>
+      <body>
+        <AuthProvider>
+          <AuthBoundary>{children}</AuthBoundary>
+        </AuthProvider>
+      </body>
     </html>
   );
 }
