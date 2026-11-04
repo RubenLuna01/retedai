@@ -6,6 +6,118 @@ The criteria themselves are stated in the test modules' docstrings, and the
 request and response rules live in [api-contracts.md](api-contracts.md). This
 file does not restate either, so there is only ever one copy to keep correct.
 
+## SCRUM-56 authentication and approval coverage
+
+Run each Python test from its service directory so that the service's `app`
+package resolves correctly.
+
+### Auth token verification
+
+```bash
+cd services/auth
+python -m pytest -q tests/test_api.py
+```
+
+The 16 tests cover health responses, `/auth/me` with matching and mismatching
+RSA signing keys, missing and expired tokens, role filtering, required and
+validated claims, access-token markers, and signing-key retrieval failure.
+They exercise production token verification without requiring a live Keycloak
+server; signing-key retrieval is replaced with a local test key.
+
+### Keycloak token through Kong
+
+Prerequisites: Docker is available, and the local Keycloak realm has been
+imported. From the repository root, start Keycloak, PostgreSQL, and Kong's
+declared upstream services with:
+
+```powershell
+docker compose up --build kong keycloak
+```
+
+Wait for Keycloak and Kong to become healthy, then run the interactive check in
+PowerShell:
+
+```powershell
+.\scripts\test_keycloak_auth.ps1
+```
+
+It prompts for the local analyst username and password, obtains a real token
+from the `retedai` Keycloak realm, and checks the identity and role through
+Kong's `/api/auth/me` route. It also verifies that the same route returns 401
+without a bearer token. The script prints only PASS lines and does not print
+credentials or tokens. The script was run and produced:
+
+```text
+PASS: Keycloak analyst token authenticated through Kong.
+PASS: Missing bearer token returned HTTP 401.
+```
+
+This is a command-line token-grant integration check, not browser login,
+callback, token storage/refresh, or logout testing.
+
+If Keycloak is unhealthy because its `keycloak` database is missing, check the
+PostgreSQL startup logs and database list. An existing PostgreSQL volume causes
+the files in `db/init/` (including `00_databases.sql`, which creates the
+`keycloak` database) to be skipped on container recreation. Create only the
+missing `keycloak` database using the configured PostgreSQL administrator,
+then restart Keycloak and wait for it to become healthy. Do not remove the
+PostgreSQL volume to rerun initialization.
+
+### Case approval authorization
+
+```bash
+cd services/case
+python -m pytest -q \
+  tests/test_case_list.py::test_approver_and_admin_can_approve_a_case \
+  tests/test_case_list.py::test_analyst_cannot_approve_a_case \
+  tests/test_case_list.py::test_anonymous_user_cannot_approve_a_case \
+  tests/test_case_list.py::test_approve_unknown_case_returns_404_for_approver \
+  tests/test_case_list.py::test_approve_forbids_valid_token_with_only_unsupported_role \
+  tests/test_case_list.py::test_list_reflects_a_status_change_after_approval
+```
+
+The seven selected cases (including the approver/admin parameterization) use
+locally signed bearer tokens for role decisions and keep the production
+authentication and `require_roles` checks active. They cover successful
+approver/admin approval, analyst and anonymous denial, unsupported roles,
+not-found behavior, and list state after approval. The repository is an
+in-memory test double, so these tests do not require PostgreSQL.
+
+### Frontend authentication controls
+
+Vitest and Testing Library are installed in the web Docker builder stage. From
+the `web` directory:
+
+```bash
+docker build --file Dockerfile --target builder --tag retedai-web-test .
+docker run --rm retedai-web-test npm test -- __tests__/auth-ui.test.tsx
+```
+
+The two tests verify that the current sign-in and sign-out controls are
+disabled placeholders. The production runner image does not include the
+builder's complete development dependencies or test source; run Vitest in the
+builder image, not the production image.
+
+### Results and limits
+
+The recorded focused results are: auth API tests, **16 passed**; selected
+in-memory case approval tests, **7 passed**; frontend auth UI tests in the
+Docker builder, **2 passed**; and focused database-backed approval flows,
+**2 passed** with one `ConnectionPool` default-change deprecation warning.
+The real Keycloak-to-Kong check returned both PASS results shown above. These
+are focused results, not evidence that the full case or integration suite
+passes.
+
+The following work remains:
+
+- The full case service suite was not verified as part of these results.
+- The full database-backed and integration suites were not verified. The
+  focused database run used Compose's `db` hostname; a `ConnectionPool`
+  default-change deprecation warning remains a follow-up.
+- Browser login/callback, token storage or refresh, route protection, and
+  Keycloak logout are not implemented. The frontend tests cover disabled
+  placeholders only, not browser login or logout.
+
 ## Run the case service suite
 
 Docker is the canonical runtime:
@@ -90,27 +202,60 @@ CLAUDE.md also requires authorization and not-found tests on new endpoints:
 
 ## Running the PostgreSQL tests
 
-Once SCRUM-60 lands, point the suite at a throwaway database and the seven
-skips become real tests. Use a separate database, never the `retedai` one the
-stack runs on, because these tests write.
+Use a separate throwaway database for integration tests; never point them at
+the normal `retedai` application database because these tests write data.
 
-Bring up the database and create it once:
+The case service integration tests in `services/case/tests/test_api.py` and
+`test_case_list_integration.py` check `DATABASE_URL`, and the case repository
+reads that same variable. By contrast, the optional PostgreSQL repository
+tests in `test_repository.py` use `TEST_DATABASE_URL`. These are separate
+settings; setting `TEST_DATABASE_URL` alone does not enable the service
+integration tests.
+
+Compose's files under `db/init` run automatically only when PostgreSQL first
+initializes its data volume. Creating another database with `createdb` does not
+apply those scripts to it. For the case integration tests, create a dedicated
+database and apply the case schema and table scripts explicitly:
 
 ```bash
 docker compose up -d db
 docker compose exec db createdb -U retedai retedai_test
+docker compose exec -T db psql -U retedai -d retedai_test -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/01_schemas.sql
+docker compose exec -T db psql -U retedai -d retedai_test -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/03_case_tables.sql
 ```
 
-Then run the suite against it. Compose resolves the host as `db`; from your own
-machine it is `localhost`, since the container publishes 5432:
+Run the two database-backed approval flows in the case-service container.
+Inside Compose, PostgreSQL is reached as `db`, not `localhost`. This PowerShell
+command reads the resolved Compose credentials without displaying the password
+and passes the URL only to the one-off test container:
 
-```bash
-TEST_DATABASE_URL=postgresql://retedai:retedai@localhost:5432/retedai_test python -m pytest -q
+```powershell
+$config = docker compose config --format json | ConvertFrom-Json
+$db = $config.services.db.environment
+$encodedPassword = [System.Uri]::EscapeDataString([string]$db.POSTGRES_PASSWORD)
+$testDatabaseUrl = "postgresql://$($db.POSTGRES_USER):$encodedPassword@db:5432/retedai_test"
+
+docker compose run --rm --no-deps -e "DATABASE_URL=$testDatabaseUrl" case python -m pytest -q `
+  tests/test_api.py::test_create_get_and_approve_case `
+  tests/test_case_list_integration.py::test_approval_moves_a_case_between_status_filters
 ```
 
-`TEST_DATABASE_URL` is listed unset in `.env.example`, so the integration tests
-stay off until someone opts in. Deselect them explicitly with
-`-m "not integration"`.
+`test_create_get_and_approve_case` deletes only the case it creates during
+fixture cleanup. `test_case_list_integration.py` tracks and deletes its created
+cases; case-action rows are removed by the database's cascading foreign key.
+The repository tests remain opt-in through `TEST_DATABASE_URL`, as shown in
+their test module.
+
+The two focused approval flows above were verified with **2 passed** and one
+deprecation warning. An earlier attempt skipped because `DATABASE_URL` was
+missing from the test process. A host-side connection using `localhost:5432`
+failed to authenticate against the intended Compose database; this was resolved
+for this test run by connecting through Compose's `db` hostname.
+
+The deprecation warning is separate: `ConnectionPool` currently relies on a
+default that is changing in a future release. Updating the pool configuration
+to set the relevant option explicitly remains a follow-up; it was not part of
+these test changes.
 
 ## When a teammate's code lands
 

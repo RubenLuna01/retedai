@@ -1,5 +1,7 @@
 "use client";
 
+import { authenticatedFetch } from "@/lib/authenticated-fetch";
+
 import { useState } from "react";
 
 export function DiagnosisPanel({
@@ -14,7 +16,7 @@ export function DiagnosisPanel({
 
   async function approve() {
     setMessage("Approving…");
-    const response = await fetch(`/api/cases/${caseId}/approve`, {
+    const response = await authenticatedFetch(`/api/cases/${caseId}/approve`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ note: "Approved from case detail" }),

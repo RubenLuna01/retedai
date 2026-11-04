@@ -1,21 +1,137 @@
+import os
+from uuid import uuid4
+
+from psycopg import Error
+from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
+
 from .embeddings import embed
-from .models import Chunk, Document
+from .models import Chunk, Document, SourceType
+
+# Combined score = keyword rank from documents + best chunk similarity from chunks.
+# Keyword rank dominates while embeddings are the local hash seam; raise
+# VECTOR_WEIGHT when a real embedding model is picked.
+KEYWORD_WEIGHT = 0.9
+VECTOR_WEIGHT = 0.1
+
+# ts_headline marks matches with these; search.py escapes the snippet and turns them into <mark>.
+MARK_START = "\x01"
+MARK_END = "\x02"
+HEADLINE_OPTIONS = (
+    f'StartSel="{MARK_START}", StopSel="{MARK_END}", '
+    'MaxWords=35, MinWords=15, ShortWord=3, MaxFragments=2, FragmentDelimiter=" … "'
+)
+
+SEARCH_LIMIT = 10
+
+# Any query word may match: plainto_tsquery joins words with &, so swap it for |.
+# Ties on the rounded score: runbooks first, then newest, then id, so the order never changes between calls.
+_SEARCH_SQL = """
+    WITH q AS (
+        SELECT replace(plainto_tsquery('english', %(q)s)::text, '&', '|')::tsquery AS tsq
+    ),
+    matches AS (
+        SELECT d.id, d.source_type, d.title, d.content, d.updated_at,
+               ts_rank_cd(d.search_tsv, q.tsq, 32) AS keyword_score
+        FROM knowledge_svc.documents d, q
+        WHERE d.search_tsv @@ q.tsq
+          AND d.allowed_roles && %(roles)s::text[]
+    ),
+    vectors AS (
+        SELECT c.document_id, max(1 - (c.embedding <=> %(vector)s::vector) / 2) AS vector_score
+        FROM knowledge_svc.chunks c
+        JOIN matches m ON m.id = c.document_id
+        GROUP BY c.document_id
+    )
+    SELECT m.id, m.source_type, m.title, m.content,
+           ts_headline('english', translate(m.content, %(marks)s, ''), q.tsq, %(options)s) AS snippet,
+           round((%(keyword_weight)s * m.keyword_score
+                  + %(vector_weight)s * coalesce(v.vector_score, 0))::numeric, 4)::float AS score
+    FROM matches m
+    CROSS JOIN q
+    LEFT JOIN vectors v ON v.document_id = m.id
+    ORDER BY score DESC,
+             CASE m.source_type WHEN 'runbook' THEN 0 WHEN 'past_case' THEN 1 ELSE 2 END,
+             m.updated_at DESC,
+             m.id
+    LIMIT %(limit)s
+"""
+
+
+class KnowledgeStoreUnavailable(Exception):
+    pass
+
+
+def _vector_literal(vector: list[float]) -> str:
+    return "[" + ",".join(str(value) for value in vector) + "]"
 
 
 class KnowledgeRepository:
-    """In-memory development store; PostgreSQL/pgvector is the persistence seam."""
+    """Documents and chunks in the knowledge_svc schema."""
 
     def __init__(self) -> None:
-        self.documents: dict[str, Document] = {}
+        self._pool: ConnectionPool | None = None
 
-    def add(self, title: str, content: str) -> Document:
-        document = Document(
+    def _get_pool(self) -> ConnectionPool:
+        if self._pool is None:
+            self._pool = ConnectionPool(
+                conninfo=os.environ["DATABASE_URL"],
+                kwargs={"row_factory": dict_row},
+                min_size=1,
+                max_size=5,
+                check=ConnectionPool.check_connection,
+            )
+        return self._pool
+
+    def add(
+        self, title: str, content: str, source_type: SourceType, source_ref: str | None = None
+    ) -> Document:
+        document_id = str(uuid4())
+        vector = embed(content)
+        try:
+            # One transaction: a document is never stored without its chunk.
+            with self._get_pool().connection() as connection:
+                connection.execute(
+                    """
+                    INSERT INTO knowledge_svc.documents (id, source_type, source_ref, title, content)
+                    VALUES (%s, %s, %s, %s, %s)
+                    """,
+                    (document_id, source_type, source_ref, title, content),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO knowledge_svc.chunks (id, document_id, position, content, embedding)
+                    VALUES (%s, %s, 0, %s, %s::vector)
+                    """,
+                    (str(uuid4()), document_id, content, _vector_literal(vector)),
+                )
+        except Error as error:
+            raise KnowledgeStoreUnavailable(str(error)) from error
+        return Document(
+            id=document_id,
+            source_type=source_type,
+            source_ref=source_ref,
             title=title,
             content=content,
-            chunks=[Chunk(content=content, vector=embed(content))],
+            chunks=[Chunk(content=content, vector=vector)],
         )
-        self.documents[document.id] = document
-        return document
+
+    def search(self, query: str, roles: list[str]) -> list[dict]:
+        params = {
+            "q": query,
+            "roles": roles,
+            "vector": _vector_literal(embed(query)),
+            "marks": MARK_START + MARK_END,
+            "options": HEADLINE_OPTIONS,
+            "keyword_weight": KEYWORD_WEIGHT,
+            "vector_weight": VECTOR_WEIGHT,
+            "limit": SEARCH_LIMIT,
+        }
+        try:
+            with self._get_pool().connection() as connection:
+                return connection.execute(_SEARCH_SQL, params).fetchall()
+        except Error as error:
+            raise KnowledgeStoreUnavailable(str(error)) from error
 
 
 repository = KnowledgeRepository()

@@ -15,13 +15,6 @@ services:
       - name: case-api-route
         paths: ["/api/cases"]
         strip_path: true
-    plugins:
-      - name: request-transformer
-        config:
-          add:
-            headers:
-              - "x-user-id:demo-user"
-              - "x-user-role:approver"
 
   - name: ai-api
     url: http://ai:8002

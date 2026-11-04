@@ -1,5 +1,7 @@
-import Link from "next/link";
+import { AuthProvider } from "@/components/AuthProvider";
+import { AuthBoundary } from "@/components/AuthBoundary";
 import "./globals.css";
+import "./theme.css";
 
 export const metadata = {
   title: "reTedAI",
@@ -10,15 +12,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <body>
-        <header className="siteHeader">
-          <Link className="brand" href="/">reTedAI</Link>
-          <nav aria-label="Primary navigation">
-            <Link href="/">Cases</Link>
-            <Link href="/cases/new">New case</Link>
-            <Link href="/knowledge">Knowledge</Link>
-          </nav>
-        </header>
-        <main>{children}</main>
+        <AuthProvider>
+          <AuthBoundary>{children}</AuthBoundary>
+        </AuthProvider>
       </body>
     </html>
   );
