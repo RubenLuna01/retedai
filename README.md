@@ -37,7 +37,7 @@ We are building ReTedAI to make IT support faster, more consistent, and more eff
 
 ## General Information
 
-![ReTedAI Project Icon](./ReTedAI.jpg)
+![ReTedAI Project Icon](./image/ReTedAI.jpg)
 
 ReTedAI is designed to improve the IT support workflow by combining traditional case management with AI-assisted investigation. The platform will provide support engineers with tools for managing cases, analyzing technical issues, searching relevant knowledge, recommending possible fixes, and safely performing approved troubleshooting actions.
 
@@ -144,7 +144,7 @@ Sprint 1 delivered the Case Management foundation of ReTedAI: creating, listing,
 
 ### Burn-Up Chart
 
-![Sprint 1 Burn-Up Chart](./docs/Sprint_1.png)
+![Sprint 1 Burn-Up Chart](./image/Sprint_1.png)
 
 The burn-up chart (SCRUM Sprint 1, 57 story points of scope) shows completed work rising in steady increments from September 23 through October 2 rather than in a single late spike, with commits spread across the sprint and tracking close to the ideal burn rate.
 
