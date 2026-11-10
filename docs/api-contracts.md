@@ -50,6 +50,36 @@ See [AI case analysis workflow](../services/ai/docs/case-analysis-workflow.md) f
   - `score` combines the keyword rank of the document (`0.9 × ts_rank_cd`, title words weighted over content words) with its best chunk's vector similarity (`0.1`), rounded to 4 decimals. Results are sorted by `score` descending; ties go to runbooks, then past cases, then docs, then the most recently updated, then `id`, so the same query always returns the same order. The ranking runs in PostgreSQL, so ordering can only be verified by an `integration` test.
   - `snippet` is a `ts_headline` extract of `content` of at most 240 visible characters, cut at a word boundary and ending in `…` when shortened. It is HTML-escaped; the only markup it contains is `<mark>…</mark>` around matched words, so it is safe to render as HTML. When only the title matches, the snippet is the start of the content with no highlights.
   - `content` is the full document text, used by the AI service as context.
+- `GET /cases/{case_id}/search` — **Proposed (SCRUM-76), awaiting implementation.** No query string; returns knowledge documents relevant to one case, for display on Case Details (SCRUM-77). Reads the case from the case service as the caller, builds the query from its `title` and `description`, and searches by meaning as well as by words, so a document can match without sharing a word with the case. No generative AI model is called. Any ReTedAI role may call it; it returns `200` with `{ case_id, search_mode, results }`.
+  - `results` holds 0–5 documents in the `/search` result shape plus `source_ref`: `{ id, type, title, snippet, content, source_ref, score }`. Each document appears once, however many of its chunks match, and only documents whose `allowed_roles` include one of the caller's roles are considered. A document is a candidate when it matches the case's words or when its closest chunk passes a minimum similarity; weak matches are dropped rather than returned to fill five places, so an unrelated case returns `200` with `"results": []`.
+  - `search_mode` describes the whole response: `"hybrid"` when matching by meaning and by words, `"keyword_fallback"` when only word matching ran — because the embedding provider failed or semantic search is switched off. Fallback results follow the `/search` matching rule.
+  - `score` orders the results and nothing more: it is not a confidence or a probability, and scores from the two modes are not comparable. Ties are broken as in `/search`.
+  - `snippet` follows the `/search` rules (at most 240 visible characters, HTML-escaped, only `<mark>` markup). It is taken from the document's best-matching chunk; a document matched only by meaning has no highlights.
+  - `source_ref` is the original source when one exists — the case id for a past case — and `null` otherwise.
+  - Access is checked by the token alone: the case service lets any authenticated ReTedAI user read any case, so there is no per-case permission to enforce here. Every request re-reads the case and applies the caller's current roles; nothing cached can bypass either.
+  - Errors: `404` with `"Case not found"` for a malformed or unknown case id (a malformed id is rejected before the case service is called), `401`/`403` when the case service rejects the forwarded token, `503` with `"Case service is unavailable"` or `"Knowledge store is unavailable"`, and `504` from Kong if the request exceeds its 60-second timeout, plus the same `401`/`403`/`503` token errors as `/search`. An embedding-provider failure is not an error: the response is `200` with `"search_mode": "keyword_fallback"`.
+
+  ```json
+  {
+    "case_id": "4f9c2a1e-7b3d-4c8e-9a2f-1d6e5b8c3a70",
+    "search_mode": "hybrid",
+    "results": [
+      {
+        "id": "b2e7d4c1-3a5f-4e8b-9c6d-7f1a2b3c4d5e",
+        "type": "runbook",
+        "title": "Database Latency",
+        "snippet": "1. Compare application <mark>latency</mark> with database query duration. 2. Inspect slow-query logs and recent query-plan changes. 3. Verify connection-pool saturation before increasing capacity…",
+        "content": "# Database latency runbook\n\n1. Compare application latency with database query duration.\n2. Inspect slow-query logs and recent query-plan changes.\n3. Verify connection-pool saturation before increasing capacity.\n4. Prefer reversible index or query changes and record the evidence.\n",
+        "source_ref": null,
+        "score": 0.8123
+      }
+    ]
+  }
+  ```
+
+- **Proposed changes to existing endpoints (SCRUM-76), awaiting implementation:**
+  - `POST /documents` splits each document into chunks of roughly 2,000 characters on paragraph and heading boundaries, embeds them with OpenAI `text-embedding-3-small` (1,536 dimensions), and stores the document and all its chunks in one transaction, so a document is never stored half-indexed. `chunks` in the `201` response holds every chunk. New error: `503` with `"Embedding provider is unavailable"` when the embeddings cannot be created; nothing is stored.
+  - `GET /search` uses the same matching as `GET /cases/{case_id}/search`, so a document can match by meaning as well as by words, and adds `source_ref` to each result. Its other fields, its limit of 10, and its errors are unchanged. When the embedding provider fails it answers with word matching alone instead of an error, so the AI service's knowledge lookup keeps working.
 
 ## Automation service — `:8004`
 
