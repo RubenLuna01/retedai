@@ -3,6 +3,7 @@ from pydantic import BaseModel, Field
 
 from .auth import CurrentUser, get_current_user, require_roles
 from .db import KnowledgeStoreUnavailable, repository
+from .embeddings import EmbeddingUnavailable
 from .models import Document, SearchResult, SourceType
 from .search import search
 
@@ -34,6 +35,10 @@ def health() -> dict[str, str]:
 def create_document(payload: CreateDocumentRequest) -> Document:
     try:
         return repository.add(payload.title, payload.content, payload.source_type, payload.source_ref)
+    except EmbeddingUnavailable as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Embedding provider is unavailable"
+        ) from error
     except KnowledgeStoreUnavailable as error:
         raise _store_unavailable() from error
 

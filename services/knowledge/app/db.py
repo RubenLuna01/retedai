@@ -1,3 +1,4 @@
+import logging
 import os
 from uuid import uuid4
 
@@ -5,12 +6,11 @@ from psycopg import Error
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
-from .embeddings import embed
+from .embeddings import EmbeddingUnavailable, embed_texts
 from .models import Chunk, Document, SourceType
 
 # Combined score = keyword rank from documents + best chunk similarity from chunks.
-# Keyword rank dominates while embeddings are the local hash seam; raise
-# VECTOR_WEIGHT when a real embedding model is picked.
+# Weights are the SCRUM-34 decision; SCRUM-76 revisits them with the hybrid query rewrite.
 KEYWORD_WEIGHT = 0.9
 VECTOR_WEIGHT = 0.1
 
@@ -58,6 +58,9 @@ _SEARCH_SQL = """
 """
 
 
+logger = logging.getLogger(__name__)
+
+
 class KnowledgeStoreUnavailable(Exception):
     pass
 
@@ -87,7 +90,8 @@ class KnowledgeRepository:
         self, title: str, content: str, source_type: SourceType, source_ref: str | None = None
     ) -> Document:
         document_id = str(uuid4())
-        vector = embed(content)
+        # Raises EmbeddingUnavailable before anything is written, so no document is stored without vectors.
+        vector = embed_texts([f"{title}\n\n{content}"])[0]
         try:
             # One transaction: a document is never stored without its chunk.
             with self._get_pool().connection() as connection:
@@ -117,10 +121,16 @@ class KnowledgeRepository:
         )
 
     def search(self, query: str, roles: list[str]) -> list[dict]:
+        try:
+            vector = _vector_literal(embed_texts([query])[0])
+        except EmbeddingUnavailable as error:
+            # A NULL vector scores 0, so ranking falls back to keyword rank alone.
+            logger.warning("Embedding unavailable, searching by keyword only: %s", error)
+            vector = None
         params = {
             "q": query,
             "roles": roles,
-            "vector": _vector_literal(embed(query)),
+            "vector": vector,
             "marks": MARK_START + MARK_END,
             "options": HEADLINE_OPTIONS,
             "keyword_weight": KEYWORD_WEIGHT,

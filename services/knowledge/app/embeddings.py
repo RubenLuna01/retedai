@@ -1,4 +1,3 @@
-import hashlib
 import os
 
 from openai import OpenAI, OpenAIError
@@ -20,15 +19,9 @@ class EmbeddingUnavailable(Exception):
     """The provider is unconfigured, unreachable, or returned something unusable."""
 
 
-def embed(text: str, dimensions: int = 16) -> list[float]:
-    """Deterministic local embedding seam; replace with the chosen provider."""
-    # Every caller goes through here, so nothing reaches the provider unredacted.
-    digest = hashlib.sha256(redact(text).encode("utf-8")).digest()
-    return [round((digest[index] / 127.5) - 1, 6) for index in range(dimensions)]
-
-
 def embed_texts(texts: list[str]) -> list[list[float]]:
     """Return one OpenAI embedding per text, in order. Each text is redacted before it is sent."""
+    # The only way text leaves the service for the provider, so nothing is sent unredacted.
     if not texts:
         return []
     api_key = os.getenv("OPENAI_API_KEY")

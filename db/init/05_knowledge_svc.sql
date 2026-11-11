@@ -23,15 +23,26 @@ CREATE TABLE IF NOT EXISTS knowledge_svc.documents (
 CREATE INDEX IF NOT EXISTS idx_documents_search
     ON knowledge_svc.documents USING GIN (search_tsv);
 
--- Smaller pieces of each document. Nothing searches this yet; it holds the
--- vector half of hybrid search so semantic search in Sprint 3 needs no new table.
+-- Smaller pieces of each document; holds the vector half of hybrid search.
 CREATE TABLE IF NOT EXISTS knowledge_svc.chunks (
     id          UUID PRIMARY KEY,
     document_id UUID NOT NULL REFERENCES knowledge_svc.documents(id) ON DELETE CASCADE,  -- same schema: FK is fine
     position    INT NOT NULL,
     content     TEXT NOT NULL,
-    embedding   vector(16) NOT NULL  -- 16 = today's local embedding; change when a real model is picked
+    embedding   vector(1536) NOT NULL  -- OpenAI text-embedding-3-small (SCRUM-76)
 );
+
+-- Upgrade from the 16-dimension placeholder vectors (SCRUM-33). They cannot be
+-- converted and must never be compared with real embeddings, so the chunks are
+-- dropped; documents are kept and stay searchable by keyword until re-embedded.
+DO $$
+BEGIN
+    IF (SELECT atttypmod FROM pg_attribute
+        WHERE attrelid = 'knowledge_svc.chunks'::regclass AND attname = 'embedding') <> 1536 THEN
+        DELETE FROM knowledge_svc.chunks;
+        ALTER TABLE knowledge_svc.chunks ALTER COLUMN embedding TYPE vector(1536);
+    END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_chunks_document
     ON knowledge_svc.chunks (document_id);
