@@ -1,6 +1,6 @@
 import html
 
-from .db import MARK_END, MARK_START, repository
+from .db import MARK_END, MARK_START, SEARCH_LIMIT, repository
 from .models import SearchResult
 
 # ts_headline limits words, not characters; a long URL or log line would still overflow a result card.
@@ -35,15 +35,19 @@ def format_snippet(raw: str) -> str:
     return html.escape(text).replace(MARK_START, "<mark>").replace(MARK_END, "</mark>")
 
 
-def search(query: str, roles: list[str]) -> list[SearchResult]:
-    return [
+def search(query: str, roles: list[str], limit: int = SEARCH_LIMIT) -> tuple[list[SearchResult], bool]:
+    """Return the results and whether matching by meaning ran (False: words only)."""
+    rows, by_meaning = repository.search(query, roles, limit)
+    results = [
         SearchResult(
             id=str(row["id"]),
             type=row["source_type"],
             title=row["title"],
             snippet=format_snippet(row["snippet"]),
             content=row["content"],
+            source_ref=row["source_ref"],
             score=row["score"],
         )
-        for row in repository.search(query, roles)
+        for row in rows
     ]
+    return results, by_meaning

@@ -49,7 +49,7 @@ _SEARCH_SQL = """
         ORDER BY c.document_id, c.embedding <=> %(vector)s::vector, c.position
     ),
     matches AS (
-        SELECT d.id, d.source_type, d.title, d.content, d.updated_at,
+        SELECT d.id, d.source_type, d.source_ref, d.title, d.content, d.updated_at,
                ts_rank_cd(d.search_tsv, q.tsq, 32) AS keyword_score,
                b.vector_score, b.content AS chunk_content
         FROM knowledge_svc.documents d
@@ -59,7 +59,7 @@ _SEARCH_SQL = """
           AND d.allowed_roles && %(roles)s::text[]
           AND (d.search_tsv @@ q.tsq OR b.vector_score >= %(min_vector_score)s)
     )
-    SELECT m.id, m.source_type, m.title, m.content,
+    SELECT m.id, m.source_type, m.source_ref, m.title, m.content,
            ts_headline('english', translate(coalesce(m.chunk_content, m.content), %(marks)s, ''),
                        q.tsq, %(options)s) AS snippet,
            round((%(keyword_weight)s * m.keyword_score
@@ -147,7 +147,8 @@ class KnowledgeRepository:
             chunks=[Chunk(content=chunk, vector=vector) for chunk, vector in zip(chunks, vectors)],
         )
 
-    def search(self, query: str, roles: list[str]) -> list[dict]:
+    def search(self, query: str, roles: list[str], limit: int = SEARCH_LIMIT) -> tuple[list[dict], bool]:
+        """Return the matching rows and whether matching by meaning ran (False: words only)."""
         try:
             vector = _vector_literal(embed_texts([query])[0])
         except EmbeddingUnavailable as error:
@@ -163,11 +164,11 @@ class KnowledgeRepository:
             "keyword_weight": KEYWORD_WEIGHT,
             "vector_weight": VECTOR_WEIGHT,
             "min_vector_score": MIN_VECTOR_SCORE,
-            "limit": SEARCH_LIMIT,
+            "limit": limit,
         }
         try:
             with self._get_pool().connection() as connection:
-                return connection.execute(_SEARCH_SQL, params).fetchall()
+                return connection.execute(_SEARCH_SQL, params).fetchall(), vector is not None
         except Error as error:
             raise KnowledgeStoreUnavailable(str(error)) from error
 

@@ -1,13 +1,21 @@
-from fastapi import Depends, FastAPI, HTTPException, Query, status
+import logging
+from uuid import UUID
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from .auth import CurrentUser, get_current_user, require_roles
+from .case_client import CaseNotFound, CaseServiceUnavailable, DownstreamAuthError, fetch_case
 from .db import KnowledgeStoreUnavailable, repository
 from .embeddings import EmbeddingUnavailable
-from .models import Document, SearchResult, SourceType
+from .models import CaseSearchResponse, Document, SearchResult, SourceType
 from .search import search
 
 app = FastAPI(title="reTedAI Knowledge Service", version="0.1.0")
+logger = logging.getLogger(__name__)
+
+CASE_SEARCH_LIMIT = 5
 
 
 class CreateDocumentRequest(BaseModel):
@@ -27,6 +35,18 @@ class CreateDocumentRequest(BaseModel):
 
 def _store_unavailable() -> HTTPException:
     return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Knowledge store is unavailable")
+
+
+@app.exception_handler(DownstreamAuthError)
+def downstream_auth_error(request: Request, error: DownstreamAuthError) -> JSONResponse:
+    """The Case service rejected the forwarded token: report it as the caller's auth error, not an outage."""
+    if error.status_code == 401:
+        return JSONResponse(
+            {"detail": "Invalid or expired token"},
+            status_code=401,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return JSONResponse({"detail": "Not allowed by a downstream service"}, status_code=403)
 
 
 @app.get("/health")
@@ -57,6 +77,35 @@ def search_documents(
     user: CurrentUser = Depends(get_current_user),
 ) -> list[SearchResult]:
     try:
-        return search(q, user.roles)
+        results, _ = search(q, user.roles)
     except KnowledgeStoreUnavailable as error:
         raise _store_unavailable() from error
+    return results
+
+
+@app.get("/cases/{case_id}/search", response_model=CaseSearchResponse)
+def search_for_case(case_id: str, user: CurrentUser = Depends(get_current_user)) -> CaseSearchResponse:
+    """Knowledge relevant to one case, found from its title and description."""
+    try:
+        parsed_case_id = UUID(case_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail="Case not found") from error
+
+    try:
+        # Read as the caller on every request, so the case and the caller's access are always current.
+        case = fetch_case(parsed_case_id, user.authorization)
+    except CaseNotFound as error:
+        raise HTTPException(status_code=404, detail="Case not found") from error
+    except CaseServiceUnavailable as error:
+        logger.warning("Case service unavailable for case %s: %s", parsed_case_id, error)
+        raise HTTPException(status_code=503, detail="Case service is unavailable") from error
+
+    try:
+        results, by_meaning = search(f"{case['title']}\n\n{case['description']}", user.roles, CASE_SEARCH_LIMIT)
+    except KnowledgeStoreUnavailable as error:
+        raise _store_unavailable() from error
+    return CaseSearchResponse(
+        case_id=str(parsed_case_id),
+        search_mode="hybrid" if by_meaning else "keyword_fallback",
+        results=results,
+    )
