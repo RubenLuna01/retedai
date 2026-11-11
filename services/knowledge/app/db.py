@@ -11,7 +11,7 @@ from .embeddings import EmbeddingUnavailable, embed_texts
 from .models import Chunk, Document, SourceType
 
 # Combined score = keyword rank from documents + best chunk similarity from chunks.
-# Weights are the SCRUM-34 decision; SCRUM-76 revisits them with the hybrid query rewrite.
+# Weights are the SCRUM-34 decision: a word match still outranks a match by meaning alone.
 KEYWORD_WEIGHT = 0.9
 VECTOR_WEIGHT = 0.1
 
@@ -25,32 +25,47 @@ HEADLINE_OPTIONS = (
 
 SEARCH_LIMIT = 10
 
+# A document with no shared word still matches when its closest chunk scores at least
+# this (1 - cosine distance / 2, so 0.65 is cosine 0.30). Measured on the seed data with
+# text-embedding-3-small: paraphrases of a runbook scored 0.64-0.72 and unrelated
+# queries 0.55-0.64, so weak matches are dropped rather than returned to fill the list.
+MIN_VECTOR_SCORE = 0.65
+
 # Any query word may match: plainto_tsquery joins words with &, so swap it for |.
+# A document is a candidate when it shares a word with the query or its closest chunk
+# passes MIN_VECTOR_SCORE; each appears once, scored and snippeted by that closest chunk.
+# A NULL vector (provider unavailable) leaves keyword matching alone. A query of only
+# stop words has no words to match and no meaning to search, so it returns nothing.
 # Ties on the rounded score: runbooks first, then newest, then id, so the order never changes between calls.
 _SEARCH_SQL = """
     WITH q AS (
         SELECT replace(plainto_tsquery('english', %(q)s)::text, '&', '|')::tsquery AS tsq
     ),
+    best_chunks AS (
+        SELECT DISTINCT ON (c.document_id) c.document_id, c.content,
+               1 - (c.embedding <=> %(vector)s::vector) / 2 AS vector_score
+        FROM knowledge_svc.chunks c
+        WHERE %(vector)s::vector IS NOT NULL
+        ORDER BY c.document_id, c.embedding <=> %(vector)s::vector, c.position
+    ),
     matches AS (
         SELECT d.id, d.source_type, d.title, d.content, d.updated_at,
-               ts_rank_cd(d.search_tsv, q.tsq, 32) AS keyword_score
-        FROM knowledge_svc.documents d, q
-        WHERE d.search_tsv @@ q.tsq
+               ts_rank_cd(d.search_tsv, q.tsq, 32) AS keyword_score,
+               b.vector_score, b.content AS chunk_content
+        FROM knowledge_svc.documents d
+        CROSS JOIN q
+        LEFT JOIN best_chunks b ON b.document_id = d.id
+        WHERE numnode(q.tsq) > 0
           AND d.allowed_roles && %(roles)s::text[]
-    ),
-    vectors AS (
-        SELECT c.document_id, max(1 - (c.embedding <=> %(vector)s::vector) / 2) AS vector_score
-        FROM knowledge_svc.chunks c
-        JOIN matches m ON m.id = c.document_id
-        GROUP BY c.document_id
+          AND (d.search_tsv @@ q.tsq OR b.vector_score >= %(min_vector_score)s)
     )
     SELECT m.id, m.source_type, m.title, m.content,
-           ts_headline('english', translate(m.content, %(marks)s, ''), q.tsq, %(options)s) AS snippet,
+           ts_headline('english', translate(coalesce(m.chunk_content, m.content), %(marks)s, ''),
+                       q.tsq, %(options)s) AS snippet,
            round((%(keyword_weight)s * m.keyword_score
-                  + %(vector_weight)s * coalesce(v.vector_score, 0))::numeric, 4)::float AS score
+                  + %(vector_weight)s * coalesce(m.vector_score, 0))::numeric, 4)::float AS score
     FROM matches m
     CROSS JOIN q
-    LEFT JOIN vectors v ON v.document_id = m.id
     ORDER BY score DESC,
              CASE m.source_type WHEN 'runbook' THEN 0 WHEN 'past_case' THEN 1 ELSE 2 END,
              m.updated_at DESC,
@@ -147,6 +162,7 @@ class KnowledgeRepository:
             "options": HEADLINE_OPTIONS,
             "keyword_weight": KEYWORD_WEIGHT,
             "vector_weight": VECTOR_WEIGHT,
+            "min_vector_score": MIN_VECTOR_SCORE,
             "limit": SEARCH_LIMIT,
         }
         try:
