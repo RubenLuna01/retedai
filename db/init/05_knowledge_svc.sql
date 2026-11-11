@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS knowledge_svc.chunks (
 
 -- Upgrade from the 16-dimension placeholder vectors (SCRUM-33). They cannot be
 -- converted and must never be compared with real embeddings, so the chunks are
--- dropped; documents are kept and stay searchable by keyword until re-embedded.
+-- dropped; documents are kept and stay searchable by keyword until re-embedded
+-- with `docker compose run --rm knowledge python -m app.reindex`.
 DO $$
 BEGIN
     IF (SELECT atttypmod FROM pg_attribute

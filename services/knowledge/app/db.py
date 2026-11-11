@@ -155,5 +155,37 @@ class KnowledgeRepository:
         except Error as error:
             raise KnowledgeStoreUnavailable(str(error)) from error
 
+    def reindex_missing(self) -> int:
+        """Chunk and embed every document that has no chunks; returns how many were indexed."""
+        try:
+            with self._get_pool().connection() as connection:
+                documents = connection.execute(
+                    """
+                    SELECT d.id, d.title, d.content FROM knowledge_svc.documents d
+                    WHERE NOT EXISTS (SELECT 1 FROM knowledge_svc.chunks c WHERE c.document_id = d.id)
+                    ORDER BY d.created_at, d.id
+                    """
+                ).fetchall()
+        except Error as error:
+            raise KnowledgeStoreUnavailable(str(error)) from error
+        chunked = [(document, split_into_chunks(document["content"])) for document in documents]
+        chunked = [(document, chunks) for document, chunks in chunked if chunks]
+        if not chunked:
+            return 0
+        # One provider call for every chunk; it fails before anything is written.
+        vectors = embed_texts(
+            [_embedding_input(document["title"], chunk) for document, chunks in chunked for chunk in chunks]
+        )
+        try:
+            # One transaction: a failure leaves every document unindexed, ready for a rerun.
+            with self._get_pool().connection() as connection:
+                start = 0
+                for document, chunks in chunked:
+                    _insert_chunks(connection, str(document["id"]), chunks, vectors[start : start + len(chunks)])
+                    start += len(chunks)
+        except Error as error:
+            raise KnowledgeStoreUnavailable(str(error)) from error
+        return len(chunked)
+
 
 repository = KnowledgeRepository()
