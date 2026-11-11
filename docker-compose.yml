@@ -145,6 +145,7 @@ services:
       KEYCLOAK_REALM: ${KEYCLOAK_REALM:-retedai}
       KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-retedai-web}
       KEYCLOAK_ISSUER: http://localhost:${KEYCLOAK_PORT:-8180}/realms/${KEYCLOAK_REALM:-retedai}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     depends_on:
       db:
         condition: service_healthy
