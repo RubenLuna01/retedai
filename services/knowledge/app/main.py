@@ -1,5 +1,5 @@
 from fastapi import Depends, FastAPI, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from .auth import CurrentUser, get_current_user, require_roles
 from .db import KnowledgeStoreUnavailable, repository
@@ -15,6 +15,14 @@ class CreateDocumentRequest(BaseModel):
     content: str = Field(min_length=10)
     source_type: SourceType = "doc"
     source_ref: str | None = Field(default=None, max_length=255)
+
+    @field_validator("content")
+    @classmethod
+    def content_not_blank(cls, value: str) -> str:
+        # Blank content has no chunks to embed, so the document could never be found by meaning.
+        if not value.strip():
+            raise ValueError("content must not be blank")
+        return value
 
 
 def _store_unavailable() -> HTTPException:

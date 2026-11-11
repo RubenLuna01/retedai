@@ -6,6 +6,7 @@ from psycopg import Error
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
+from .chunking import split_into_chunks
 from .embeddings import EmbeddingUnavailable, embed_texts
 from .models import Chunk, Document, SourceType
 
@@ -69,6 +70,22 @@ def _vector_literal(vector: list[float]) -> str:
     return "[" + ",".join(str(value) for value in vector) + "]"
 
 
+def _embedding_input(title: str, chunk: str) -> str:
+    """The text embedded for a chunk: the title gives a chunk from deep in a document its context."""
+    return f"{title}\n\n{chunk}"
+
+
+def _insert_chunks(connection, document_id: str, chunks: list[str], vectors: list[list[float]]) -> None:
+    for position, (chunk, vector) in enumerate(zip(chunks, vectors)):
+        connection.execute(
+            """
+            INSERT INTO knowledge_svc.chunks (id, document_id, position, content, embedding)
+            VALUES (%s, %s, %s, %s, %s::vector)
+            """,
+            (str(uuid4()), document_id, position, chunk, _vector_literal(vector)),
+        )
+
+
 class KnowledgeRepository:
     """Documents and chunks in the knowledge_svc schema."""
 
@@ -90,10 +107,11 @@ class KnowledgeRepository:
         self, title: str, content: str, source_type: SourceType, source_ref: str | None = None
     ) -> Document:
         document_id = str(uuid4())
+        chunks = split_into_chunks(content)
         # Raises EmbeddingUnavailable before anything is written, so no document is stored without vectors.
-        vector = embed_texts([f"{title}\n\n{content}"])[0]
+        vectors = embed_texts([_embedding_input(title, chunk) for chunk in chunks])
         try:
-            # One transaction: a document is never stored without its chunk.
+            # One transaction: a document is never stored without all its chunks.
             with self._get_pool().connection() as connection:
                 connection.execute(
                     """
@@ -102,13 +120,7 @@ class KnowledgeRepository:
                     """,
                     (document_id, source_type, source_ref, title, content),
                 )
-                connection.execute(
-                    """
-                    INSERT INTO knowledge_svc.chunks (id, document_id, position, content, embedding)
-                    VALUES (%s, %s, 0, %s, %s::vector)
-                    """,
-                    (str(uuid4()), document_id, content, _vector_literal(vector)),
-                )
+                _insert_chunks(connection, document_id, chunks, vectors)
         except Error as error:
             raise KnowledgeStoreUnavailable(str(error)) from error
         return Document(
@@ -117,7 +129,7 @@ class KnowledgeRepository:
             source_ref=source_ref,
             title=title,
             content=content,
-            chunks=[Chunk(content=content, vector=vector)],
+            chunks=[Chunk(content=chunk, vector=vector) for chunk, vector in zip(chunks, vectors)],
         )
 
     def search(self, query: str, roles: list[str]) -> list[dict]:
