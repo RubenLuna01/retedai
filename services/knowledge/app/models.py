@@ -26,4 +26,14 @@ class SearchResult(BaseModel):
     title: str
     snippet: str  # HTML-escaped; only <mark> tags, at most SNIPPET_MAX_CHARS visible characters
     content: str
+    # The document's best-matching chunk (whole content if it has none): what to give an AI as context.
+    chunk: str
+    source_ref: str | None = None  # the case id for a past case
     score: float
+
+
+class CaseSearchResponse(BaseModel):
+    case_id: str
+    # "hybrid": matched by meaning and by words; "keyword_fallback": by words only.
+    search_mode: Literal["hybrid", "keyword_fallback"]
+    results: list[SearchResult]
