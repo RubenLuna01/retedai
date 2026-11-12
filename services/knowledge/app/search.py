@@ -1,6 +1,6 @@
 import html
 
-from .db import MARK_END, MARK_START, SEARCH_LIMIT, repository
+from .db import MARK_END, MARK_START, SEARCH_LIMIT, SEARCH_RANKING, Ranking, repository
 from .models import SearchResult
 
 # ts_headline limits words, not characters; a long URL or log line would still overflow a result card.
@@ -40,12 +40,12 @@ def search(
     roles: list[str],
     limit: int = SEARCH_LIMIT,
     *,
-    min_keyword_score: float = 0.0,
+    ranking: Ranking = SEARCH_RANKING,
     exclude_source_ref: str | None = None,
 ) -> tuple[list[SearchResult], bool]:
     """Return the results and whether matching by meaning ran (False: words only)."""
     rows, by_meaning = repository.search(
-        query, roles, limit, min_keyword_score=min_keyword_score, exclude_source_ref=exclude_source_ref
+        query, roles, limit, ranking=ranking, exclude_source_ref=exclude_source_ref
     )
     results = [
         SearchResult(

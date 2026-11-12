@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from .auth import CurrentUser, get_current_user, require_roles
 from .case_client import CaseNotFound, CaseServiceUnavailable, DownstreamAuthError, fetch_case
-from .db import KnowledgeStoreUnavailable, repository
+from .db import KnowledgeStoreUnavailable, Ranking, repository
 from .embeddings import EmbeddingUnavailable
 from .models import CaseSearchResponse, Document, SearchResult, SourceType
 from .search import search
@@ -16,12 +16,15 @@ app = FastAPI(title="reTedAI Knowledge Service", version="0.1.0")
 logger = logging.getLogger(__name__)
 
 CASE_SEARCH_LIMIT = 5
-# A case's title and description share some common word with almost any document. One
-# mention of one word in a document's body ranks exactly 0.286 (weight 0.4, normalised
-# 0.4 / 1.4), so a word match alone must rank above that; weaker word matches still count
-# when the meaning also passes MIN_VECTOR_SCORE. Measured on the seed data: real word
-# matches ranked 0.75-0.82, single-word coincidences 0.286.
-CASE_MIN_KEYWORD_SCORE = 0.3
+# A case's title and description share a few common words with almost any document, so
+# shared words cannot decide relevance: measured on mock and seed data, unrelated cases
+# shared up to 3 distinct words with some document, while meaning separated them cleanly
+# (correct documents 0.677-0.834, best unrelated 0.594-0.646). So a document must pass
+# MIN_VECTOR_SCORE, and words only order the results. Against 0.9/0.1 with a word-only
+# path, this found the same 10/10 documents, ranked 8/10 first instead of 4/10, and left
+# 4/4 unrelated cases empty instead of 1/4. In keyword fallback a word match needs a
+# rank of 0.3, more than one mention of one word in a document's body (0.286).
+CASE_RANKING = Ranking(keyword_weight=0.3, vector_weight=0.7, min_keyword_score=0.3, meaning_required=True)
 
 
 class CreateDocumentRequest(BaseModel):
@@ -111,7 +114,7 @@ def search_for_case(case_id: str, user: CurrentUser = Depends(get_current_user))
             f"{case['title']}\n\n{case['description']}",
             user.roles,
             CASE_SEARCH_LIMIT,
-            min_keyword_score=CASE_MIN_KEYWORD_SCORE,
+            ranking=CASE_RANKING,
             # A resolved case is also a past-case document; it is not knowledge about itself.
             exclude_source_ref=str(parsed_case_id),
         )

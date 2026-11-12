@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+from dataclasses import dataclass
 from uuid import uuid4
 
 from psycopg import Error
@@ -11,10 +12,25 @@ from .chunking import split_into_chunks
 from .embeddings import EMBEDDING_MODEL, EmbeddingUnavailable, content_hash, embed_query, embed_texts
 from .models import Chunk, Document, SourceType
 
-# Combined score = keyword rank from documents + best chunk similarity from chunks.
-# Weights are the SCRUM-34 decision: a word match still outranks a match by meaning alone.
-KEYWORD_WEIGHT = 0.9
-VECTOR_WEIGHT = 0.1
+
+
+@dataclass(frozen=True)
+class Ranking:
+    """How candidates are chosen and scored: keyword_weight × keyword rank + vector_weight × vector score.
+
+    min_keyword_score: a word match must rank at least this to qualify on words alone.
+    meaning_required: when matching by meaning ran, only documents passing MIN_VECTOR_SCORE
+    qualify; word rank then only orders them. Ignored in keyword fallback, where words are all there is.
+    """
+
+    keyword_weight: float
+    vector_weight: float
+    min_keyword_score: float = 0.0
+    meaning_required: bool = False
+
+
+# /search: the SCRUM-34 decision, so a typed word match still outranks a match by meaning alone.
+SEARCH_RANKING = Ranking(keyword_weight=0.9, vector_weight=0.1)
 
 # ts_headline marks matches with these; search.py escapes the snippet and turns them into <mark>.
 MARK_START = "\x01"
@@ -35,8 +51,8 @@ MIN_VECTOR_SCORE = 0.65
 # Any query word may match: plainto_tsquery joins words with &, so swap it for |.
 # A document is a candidate when it shares a word with the query or its closest chunk
 # passes MIN_VECTOR_SCORE; each appears once, scored and snippeted by that closest chunk.
-# A NULL vector (provider unavailable) leaves keyword matching alone. Callers may raise
-# min_keyword_score so a word match alone must be stronger, and exclude one source_ref. A query of only
+# A NULL vector (provider unavailable) leaves keyword matching alone. A Ranking may raise
+# min_keyword_score or require meaning, and callers may exclude one source_ref. A query of only
 # stop words has no words to match and no meaning to search, so it returns nothing.
 # Ties on the rounded score: runbooks first, then newest, then id, so the order never changes between calls.
 _SEARCH_SQL = """
@@ -61,7 +77,8 @@ _SEARCH_SQL = """
         WHERE numnode(q.tsq) > 0
           AND d.allowed_roles && %(roles)s::text[]
           AND (%(exclude_source_ref)s::text IS NULL OR d.source_ref IS DISTINCT FROM %(exclude_source_ref)s::text)
-          AND ((d.search_tsv @@ q.tsq AND ts_rank_cd(d.search_tsv, q.tsq, 32) >= %(min_keyword_score)s)
+          AND ((NOT %(meaning_required)s AND d.search_tsv @@ q.tsq
+                AND ts_rank_cd(d.search_tsv, q.tsq, 32) >= %(min_keyword_score)s)
                OR b.vector_score >= %(min_vector_score)s)
     )
     SELECT m.id, m.source_type, m.source_ref, m.title, m.content,
@@ -184,7 +201,7 @@ class KnowledgeRepository:
         roles: list[str],
         limit: int = SEARCH_LIMIT,
         *,
-        min_keyword_score: float = 0.0,
+        ranking: Ranking = SEARCH_RANKING,
         exclude_source_ref: str | None = None,
     ) -> tuple[list[dict], bool]:
         """Return the matching rows and whether matching by meaning ran (False: words only)."""
@@ -200,11 +217,13 @@ class KnowledgeRepository:
             "vector": vector,
             "marks": MARK_START + MARK_END,
             "options": HEADLINE_OPTIONS,
-            "keyword_weight": KEYWORD_WEIGHT,
-            "vector_weight": VECTOR_WEIGHT,
+            "keyword_weight": ranking.keyword_weight,
+            "vector_weight": ranking.vector_weight,
             "model": EMBEDDING_MODEL,
             "min_vector_score": MIN_VECTOR_SCORE,
-            "min_keyword_score": min_keyword_score,
+            "min_keyword_score": ranking.min_keyword_score,
+            # Without a vector nothing can pass the meaning test, so fall back to words.
+            "meaning_required": ranking.meaning_required and vector is not None,
             "exclude_source_ref": exclude_source_ref,
             "limit": limit,
         }
