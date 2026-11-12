@@ -12,9 +12,13 @@ from .redaction import redact
 # not settings: changing either means a schema change and re-embedding every chunk.
 EMBEDDING_MODEL = "text-embedding-3-small"
 EMBEDDING_DIMENSIONS = 1536
-# Short, so a slow provider costs a search little before it falls back to word matching.
+# Indexing documents: a slow provider fails the upload with 503 rather than hanging it.
 EMBEDDING_TIMEOUT_SECONDS = 10
 EMBEDDING_MAX_RETRIES = 1
+# A search query gets less: the AI service waits only 3 seconds for case search, which also
+# reads the case, so a slow provider must fall back to word matching inside that, not be cut off.
+QUERY_EMBEDDING_TIMEOUT_SECONDS = 2
+QUERY_EMBEDDING_MAX_RETRIES = 0
 # Well under the API's 2,048-input limit; ~2,000-character chunks keep each request small.
 EMBEDDING_BATCH_SIZE = 100
 # Query vectors kept in memory: at 32-bit floats (pgvector's own precision) each is ~6 KB,
@@ -31,7 +35,12 @@ def content_hash(text: str) -> str:
     return hashlib.sha256(redact(text).encode("utf-8")).hexdigest()
 
 
-def embed_texts(texts: list[str]) -> list[list[float]]:
+def embed_texts(
+    texts: list[str],
+    *,
+    timeout: float = EMBEDDING_TIMEOUT_SECONDS,
+    max_retries: int = EMBEDDING_MAX_RETRIES,
+) -> list[list[float]]:
     """Return one OpenAI embedding per text, in order. Each text is redacted before it is sent."""
     # The only way text leaves the service for the provider, so nothing is sent unredacted.
     if not texts:
@@ -45,9 +54,7 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
 
     vectors: list[list[float]] = []
     try:
-        with OpenAI(
-            api_key=api_key, timeout=EMBEDDING_TIMEOUT_SECONDS, max_retries=EMBEDDING_MAX_RETRIES
-        ) as client:
+        with OpenAI(api_key=api_key, timeout=timeout, max_retries=max_retries) as client:
             for start in range(0, len(redacted), EMBEDDING_BATCH_SIZE):
                 batch = redacted[start : start + EMBEDDING_BATCH_SIZE]
                 response = client.embeddings.create(
@@ -111,6 +118,8 @@ def embed_query(text: str) -> list[float]:
     key = (EMBEDDING_MODEL, content_hash(text))
     vector = query_cache.get(key)
     if vector is None:
-        vector = embed_texts([text])[0]
+        vector = embed_texts(
+            [text], timeout=QUERY_EMBEDDING_TIMEOUT_SECONDS, max_retries=QUERY_EMBEDDING_MAX_RETRIES
+        )[0]
         query_cache.put(key, vector)
     return vector
