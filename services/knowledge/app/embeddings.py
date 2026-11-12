@@ -1,3 +1,4 @@
+import hashlib
 import os
 
 from openai import OpenAI, OpenAIError
@@ -17,6 +18,11 @@ EMBEDDING_BATCH_SIZE = 100
 
 class EmbeddingUnavailable(Exception):
     """The provider is unconfigured, unreachable, or returned something unusable."""
+
+
+def content_hash(text: str) -> str:
+    """SHA-256 of the redacted text: the exact input the provider sees, so equal hashes mean equal vectors."""
+    return hashlib.sha256(redact(text).encode("utf-8")).hexdigest()
 
 
 def embed_texts(texts: list[str]) -> list[list[float]]:

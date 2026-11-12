@@ -29,7 +29,12 @@ CREATE TABLE IF NOT EXISTS knowledge_svc.chunks (
     document_id UUID NOT NULL REFERENCES knowledge_svc.documents(id) ON DELETE CASCADE,  -- same schema: FK is fine
     position    INT NOT NULL,
     content     TEXT NOT NULL,
-    embedding   vector(1536) NOT NULL  -- OpenAI text-embedding-3-small (SCRUM-76)
+    embedding   vector(1536) NOT NULL,  -- OpenAI text-embedding-3-small (SCRUM-76)
+    -- Which model made the vector, and a SHA-256 of the exact (redacted) text it was
+    -- made from: search compares only vectors from the current model, and an unchanged
+    -- text reuses its stored vector instead of calling the provider again.
+    embedding_model VARCHAR(100) NOT NULL,
+    content_hash    CHAR(64) NOT NULL
 );
 
 -- Upgrade from the 16-dimension placeholder vectors (SCRUM-33). They cannot be
@@ -45,5 +50,24 @@ BEGIN
     END IF;
 END $$;
 
+-- Upgrade chunks stored before embedding_model and content_hash existed. The hash is
+-- taken over redacted text, which only the service can produce, so these chunks are
+-- dropped too and rebuilt by the same reindex command.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_schema = 'knowledge_svc' AND table_name = 'chunks'
+                     AND column_name = 'content_hash') THEN
+        DELETE FROM knowledge_svc.chunks;
+        ALTER TABLE knowledge_svc.chunks
+            ADD COLUMN embedding_model VARCHAR(100) NOT NULL,
+            ADD COLUMN content_hash CHAR(64) NOT NULL;
+    END IF;
+END $$;
+
 CREATE INDEX IF NOT EXISTS idx_chunks_document
     ON knowledge_svc.chunks (document_id);
+
+-- Finds a stored vector for unchanged text.
+CREATE INDEX IF NOT EXISTS idx_chunks_reuse
+    ON knowledge_svc.chunks (embedding_model, content_hash);

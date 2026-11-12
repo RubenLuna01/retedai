@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 from uuid import uuid4
@@ -7,7 +8,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 from .chunking import split_into_chunks
-from .embeddings import EmbeddingUnavailable, embed_texts
+from .embeddings import EMBEDDING_MODEL, EmbeddingUnavailable, content_hash, embed_texts
 from .models import Chunk, Document, SourceType
 
 # Combined score = keyword rank from documents + best chunk similarity from chunks.
@@ -47,6 +48,7 @@ _SEARCH_SQL = """
                1 - (c.embedding <=> %(vector)s::vector) / 2 AS vector_score
         FROM knowledge_svc.chunks c
         WHERE %(vector)s::vector IS NOT NULL
+          AND c.embedding_model = %(model)s  -- vectors from another model are not comparable
         ORDER BY c.document_id, c.embedding <=> %(vector)s::vector, c.position
     ),
     matches AS (
@@ -93,19 +95,45 @@ def _embedding_input(title: str, chunk: str) -> str:
     return f"{title}\n\n{chunk}"
 
 
-def _insert_chunks(connection, document_id: str, chunks: list[str], vectors: list[list[float]]) -> None:
-    for position, (chunk, vector) in enumerate(zip(chunks, vectors)):
+def _insert_chunks(
+    connection, document_id: str, chunks: list[str], vectors: list[list[float]], hashes: list[str]
+) -> None:
+    for position, (chunk, vector, digest) in enumerate(zip(chunks, vectors, hashes)):
         connection.execute(
             """
-            INSERT INTO knowledge_svc.chunks (id, document_id, position, content, embedding)
-            VALUES (%s, %s, %s, %s, %s::vector)
+            INSERT INTO knowledge_svc.chunks
+                (id, document_id, position, content, embedding, embedding_model, content_hash)
+            VALUES (%s, %s, %s, %s, %s::vector, %s, %s)
             """,
-            (str(uuid4()), document_id, position, chunk, _vector_literal(vector)),
+            (str(uuid4()), document_id, position, chunk, _vector_literal(vector), EMBEDDING_MODEL, digest),
         )
 
 
 class KnowledgeRepository:
     """Documents and chunks in the knowledge_svc schema."""
+
+    def _embed_reusing(self, texts: list[str]) -> tuple[list[list[float]], list[str]]:
+        """Embed texts, reusing the stored vector of any text already embedded with this model."""
+        hashes = [content_hash(text) for text in texts]
+        try:
+            with self._get_pool().connection() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT DISTINCT ON (content_hash) content_hash, embedding::text AS embedding
+                    FROM knowledge_svc.chunks
+                    WHERE embedding_model = %s AND content_hash = ANY(%s)
+                    """,
+                    (EMBEDDING_MODEL, list(set(hashes))),
+                ).fetchall()
+        except Error as error:
+            raise KnowledgeStoreUnavailable(str(error)) from error
+        stored = {row["content_hash"]: json.loads(row["embedding"]) for row in rows}
+        # Only texts never embedded before go to the provider, each distinct text once.
+        missing = list(dict.fromkeys(digest for digest in hashes if digest not in stored))
+        if missing:
+            text_by_hash = dict(zip(hashes, texts))
+            stored.update(zip(missing, embed_texts([text_by_hash[digest] for digest in missing])))
+        return [stored[digest] for digest in hashes], hashes
 
     def __init__(self) -> None:
         self._pool: ConnectionPool | None = None
@@ -127,7 +155,7 @@ class KnowledgeRepository:
         document_id = str(uuid4())
         chunks = split_into_chunks(content)
         # Raises EmbeddingUnavailable before anything is written, so no document is stored without vectors.
-        vectors = embed_texts([_embedding_input(title, chunk) for chunk in chunks])
+        vectors, hashes = self._embed_reusing([_embedding_input(title, chunk) for chunk in chunks])
         try:
             # One transaction: a document is never stored without all its chunks.
             with self._get_pool().connection() as connection:
@@ -138,7 +166,7 @@ class KnowledgeRepository:
                     """,
                     (document_id, source_type, source_ref, title, content),
                 )
-                _insert_chunks(connection, document_id, chunks, vectors)
+                _insert_chunks(connection, document_id, chunks, vectors, hashes)
         except Error as error:
             raise KnowledgeStoreUnavailable(str(error)) from error
         return Document(
@@ -174,6 +202,7 @@ class KnowledgeRepository:
             "options": HEADLINE_OPTIONS,
             "keyword_weight": KEYWORD_WEIGHT,
             "vector_weight": VECTOR_WEIGHT,
+            "model": EMBEDDING_MODEL,
             "min_vector_score": MIN_VECTOR_SCORE,
             "min_keyword_score": min_keyword_score,
             "exclude_source_ref": exclude_source_ref,
@@ -186,15 +215,17 @@ class KnowledgeRepository:
             raise KnowledgeStoreUnavailable(str(error)) from error
 
     def reindex_missing(self) -> int:
-        """Chunk and embed every document that has no chunks; returns how many were indexed."""
+        """Chunk and embed every document with no chunks from the current model; returns how many."""
         try:
             with self._get_pool().connection() as connection:
                 documents = connection.execute(
                     """
                     SELECT d.id, d.title, d.content FROM knowledge_svc.documents d
-                    WHERE NOT EXISTS (SELECT 1 FROM knowledge_svc.chunks c WHERE c.document_id = d.id)
+                    WHERE NOT EXISTS (SELECT 1 FROM knowledge_svc.chunks c
+                                      WHERE c.document_id = d.id AND c.embedding_model = %s)
                     ORDER BY d.created_at, d.id
-                    """
+                    """,
+                    (EMBEDDING_MODEL,),
                 ).fetchall()
         except Error as error:
             raise KnowledgeStoreUnavailable(str(error)) from error
@@ -202,8 +233,8 @@ class KnowledgeRepository:
         chunked = [(document, chunks) for document, chunks in chunked if chunks]
         if not chunked:
             return 0
-        # One provider call for every chunk; it fails before anything is written.
-        vectors = embed_texts(
+        # One provider call for every new chunk; it fails before anything is written.
+        vectors, hashes = self._embed_reusing(
             [_embedding_input(document["title"], chunk) for document, chunks in chunked for chunk in chunks]
         )
         try:
@@ -211,8 +242,11 @@ class KnowledgeRepository:
             with self._get_pool().connection() as connection:
                 start = 0
                 for document, chunks in chunked:
-                    _insert_chunks(connection, str(document["id"]), chunks, vectors[start : start + len(chunks)])
-                    start += len(chunks)
+                    end = start + len(chunks)
+                    # Chunks from an older model are replaced, never mixed with the new ones.
+                    connection.execute("DELETE FROM knowledge_svc.chunks WHERE document_id = %s", (document["id"],))
+                    _insert_chunks(connection, str(document["id"]), chunks, vectors[start:end], hashes[start:end])
+                    start = end
         except Error as error:
             raise KnowledgeStoreUnavailable(str(error)) from error
         return len(chunked)
