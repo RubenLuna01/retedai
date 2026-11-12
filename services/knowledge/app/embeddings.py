@@ -1,5 +1,8 @@
 import hashlib
 import os
+from array import array
+from collections import OrderedDict
+from threading import Lock
 
 from openai import OpenAI, OpenAIError
 
@@ -14,6 +17,9 @@ EMBEDDING_TIMEOUT_SECONDS = 10
 EMBEDDING_MAX_RETRIES = 1
 # Well under the API's 2,048-input limit; ~2,000-character chunks keep each request small.
 EMBEDDING_BATCH_SIZE = 100
+# Query vectors kept in memory: at 32-bit floats (pgvector's own precision) each is ~6 KB,
+# so 1,000 entries stay around 6 MB per process.
+QUERY_CACHE_SIZE = 1000
 
 
 class EmbeddingUnavailable(Exception):
@@ -58,3 +64,53 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
     if any(len(vector) != EMBEDDING_DIMENSIONS for vector in vectors):
         raise EmbeddingUnavailable("provider returned embeddings of the wrong size")
     return vectors
+
+
+class _QueryVectorCache:
+    """Least-recently-used vectors for search queries, keyed by model and content hash.
+
+    It holds vectors only: every request still re-reads the case as the caller and filters
+    documents by the caller's current roles, so a cached entry can never widen access.
+    Each process keeps its own copy, so several replicas stay correct and just warm up
+    separately; a shared cache of ranked results is SCRUM-83.
+    """
+
+    def __init__(self, size: int) -> None:
+        self._size = size
+        self._entries: OrderedDict[tuple[str, str], array] = OrderedDict()
+        self._lock = Lock()  # sync FastAPI routes run in a thread pool
+
+    def get(self, key: tuple[str, str]) -> list[float] | None:
+        with self._lock:
+            vector = self._entries.get(key)
+            if vector is None:
+                return None
+            self._entries.move_to_end(key)
+            return vector.tolist()
+
+    def put(self, key: tuple[str, str], vector: list[float]) -> None:
+        with self._lock:
+            self._entries[key] = array("f", vector)
+            self._entries.move_to_end(key)
+            while len(self._entries) > self._size:
+                self._entries.popitem(last=False)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._entries.clear()
+
+
+query_cache = _QueryVectorCache(QUERY_CACHE_SIZE)
+
+
+def embed_query(text: str) -> list[float]:
+    """Embed a search query, reusing the vector for text already seen with this model.
+
+    Failures are not cached, so the next request tries the provider again.
+    """
+    key = (EMBEDDING_MODEL, content_hash(text))
+    vector = query_cache.get(key)
+    if vector is None:
+        vector = embed_texts([text])[0]
+        query_cache.put(key, vector)
+    return vector

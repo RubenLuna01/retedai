@@ -8,7 +8,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 from .chunking import split_into_chunks
-from .embeddings import EMBEDDING_MODEL, EmbeddingUnavailable, content_hash, embed_texts
+from .embeddings import EMBEDDING_MODEL, EmbeddingUnavailable, content_hash, embed_query, embed_texts
 from .models import Chunk, Document, SourceType
 
 # Combined score = keyword rank from documents + best chunk similarity from chunks.
@@ -189,7 +189,7 @@ class KnowledgeRepository:
     ) -> tuple[list[dict], bool]:
         """Return the matching rows and whether matching by meaning ran (False: words only)."""
         try:
-            vector = _vector_literal(embed_texts([query])[0])
+            vector = _vector_literal(embed_query(query))
         except EmbeddingUnavailable as error:
             # A NULL vector scores 0, so ranking falls back to keyword rank alone.
             logger.warning("Embedding unavailable, searching by keyword only: %s", error)
