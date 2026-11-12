@@ -54,6 +54,7 @@ def search(
             title=row["title"],
             snippet=format_snippet(row["snippet"]),
             content=row["content"],
+            chunk=row["chunk"],
             source_ref=row["source_ref"],
             score=row["score"],
         )

@@ -50,8 +50,10 @@ MIN_VECTOR_SCORE = 0.65
 
 # Any query word may match: plainto_tsquery joins words with &, so swap it for |.
 # A document is a candidate when it shares a word with the query or its closest chunk
-# passes MIN_VECTOR_SCORE; each appears once, scored and snippeted by that closest chunk.
-# A NULL vector (provider unavailable) leaves keyword matching alone. A Ranking may raise
+# passes MIN_VECTOR_SCORE; each appears once, scored and snippeted by that closest chunk,
+# which is also returned so callers can use the matching part instead of the whole document.
+# A NULL vector (provider unavailable) leaves keyword matching alone and picks each document's
+# best word-matching chunk instead (the CASE skips that work when there is a vector). A Ranking may raise
 # min_keyword_score or require meaning, and callers may exclude one source_ref. A query of only
 # stop words has no words to match and no meaning to search, so it returns nothing.
 # Ties on the rounded score: runbooks first, then newest, then id, so the order never changes between calls.
@@ -63,9 +65,12 @@ _SEARCH_SQL = """
         SELECT DISTINCT ON (c.document_id) c.document_id, c.content,
                1 - (c.embedding <=> %(vector)s::vector) / 2 AS vector_score
         FROM knowledge_svc.chunks c
-        WHERE %(vector)s::vector IS NOT NULL
-          AND c.embedding_model = %(model)s  -- vectors from another model are not comparable
-        ORDER BY c.document_id, c.embedding <=> %(vector)s::vector, c.position
+        CROSS JOIN q
+        WHERE c.embedding_model = %(model)s  -- vectors from another model are not comparable
+        ORDER BY c.document_id, c.embedding <=> %(vector)s::vector,
+                 CASE WHEN %(vector)s::vector IS NULL
+                      THEN ts_rank_cd(to_tsvector('english', c.content), q.tsq, 32) END DESC NULLS LAST,
+                 c.position
     ),
     matches AS (
         SELECT d.id, d.source_type, d.source_ref, d.title, d.content, d.updated_at,
@@ -82,6 +87,7 @@ _SEARCH_SQL = """
                OR b.vector_score >= %(min_vector_score)s)
     )
     SELECT m.id, m.source_type, m.source_ref, m.title, m.content,
+           coalesce(m.chunk_content, m.content) AS chunk,
            ts_headline('english', translate(coalesce(m.chunk_content, m.content), %(marks)s, ''),
                        q.tsq, %(options)s) AS snippet,
            round((%(keyword_weight)s * m.keyword_score

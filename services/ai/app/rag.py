@@ -35,7 +35,8 @@ async def _get_knowledge(
             body = response.json()
             results = body["results"] if isinstance(body, dict) else body
             for result in results[:5]:
-                context.append(result["content"])
+                # The matching part of the document, not all of it, keeps the prompt small and on topic.
+                context.append(result.get("chunk") or result["content"])
                 sources.append(result["id"])
     except httpx.HTTPError:
         pass

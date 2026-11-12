@@ -93,7 +93,7 @@ Only the fields below leave our system. They come from `GET /cases/{case_id}` an
 | `priority` | Case | — |
 | `status` | Case | — |
 | Previous comments, body text only (*proposed*) | Case `comments` | The 5 most recent; each cut to 1,000 characters |
-| Related knowledge documents | Knowledge `/cases/{case_id}/search` | Top 5 results |
+| Related knowledge documents | Knowledge `/cases/{case_id}/search` | Top 5 results; each result's best-matching `chunk` (at most 2,000 characters), not the whole document |
 
 **Not sent:** the case `id`, `created_by`, `assigned_to`, engineer details, comment authors, user ids, emails, tokens, `diagnosis` and the action history. `diagnosis` is left out so the model forms a fresh view instead of repeating an earlier conclusion.
 
