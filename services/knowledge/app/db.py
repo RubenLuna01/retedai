@@ -34,7 +34,8 @@ MIN_VECTOR_SCORE = 0.65
 # Any query word may match: plainto_tsquery joins words with &, so swap it for |.
 # A document is a candidate when it shares a word with the query or its closest chunk
 # passes MIN_VECTOR_SCORE; each appears once, scored and snippeted by that closest chunk.
-# A NULL vector (provider unavailable) leaves keyword matching alone. A query of only
+# A NULL vector (provider unavailable) leaves keyword matching alone. Callers may raise
+# min_keyword_score so a word match alone must be stronger, and exclude one source_ref. A query of only
 # stop words has no words to match and no meaning to search, so it returns nothing.
 # Ties on the rounded score: runbooks first, then newest, then id, so the order never changes between calls.
 _SEARCH_SQL = """
@@ -57,7 +58,9 @@ _SEARCH_SQL = """
         LEFT JOIN best_chunks b ON b.document_id = d.id
         WHERE numnode(q.tsq) > 0
           AND d.allowed_roles && %(roles)s::text[]
-          AND (d.search_tsv @@ q.tsq OR b.vector_score >= %(min_vector_score)s)
+          AND (%(exclude_source_ref)s::text IS NULL OR d.source_ref IS DISTINCT FROM %(exclude_source_ref)s::text)
+          AND ((d.search_tsv @@ q.tsq AND ts_rank_cd(d.search_tsv, q.tsq, 32) >= %(min_keyword_score)s)
+               OR b.vector_score >= %(min_vector_score)s)
     )
     SELECT m.id, m.source_type, m.source_ref, m.title, m.content,
            ts_headline('english', translate(coalesce(m.chunk_content, m.content), %(marks)s, ''),
@@ -147,7 +150,15 @@ class KnowledgeRepository:
             chunks=[Chunk(content=chunk, vector=vector) for chunk, vector in zip(chunks, vectors)],
         )
 
-    def search(self, query: str, roles: list[str], limit: int = SEARCH_LIMIT) -> tuple[list[dict], bool]:
+    def search(
+        self,
+        query: str,
+        roles: list[str],
+        limit: int = SEARCH_LIMIT,
+        *,
+        min_keyword_score: float = 0.0,
+        exclude_source_ref: str | None = None,
+    ) -> tuple[list[dict], bool]:
         """Return the matching rows and whether matching by meaning ran (False: words only)."""
         try:
             vector = _vector_literal(embed_texts([query])[0])
@@ -164,6 +175,8 @@ class KnowledgeRepository:
             "keyword_weight": KEYWORD_WEIGHT,
             "vector_weight": VECTOR_WEIGHT,
             "min_vector_score": MIN_VECTOR_SCORE,
+            "min_keyword_score": min_keyword_score,
+            "exclude_source_ref": exclude_source_ref,
             "limit": limit,
         }
         try:

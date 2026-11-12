@@ -35,9 +35,18 @@ def format_snippet(raw: str) -> str:
     return html.escape(text).replace(MARK_START, "<mark>").replace(MARK_END, "</mark>")
 
 
-def search(query: str, roles: list[str], limit: int = SEARCH_LIMIT) -> tuple[list[SearchResult], bool]:
+def search(
+    query: str,
+    roles: list[str],
+    limit: int = SEARCH_LIMIT,
+    *,
+    min_keyword_score: float = 0.0,
+    exclude_source_ref: str | None = None,
+) -> tuple[list[SearchResult], bool]:
     """Return the results and whether matching by meaning ran (False: words only)."""
-    rows, by_meaning = repository.search(query, roles, limit)
+    rows, by_meaning = repository.search(
+        query, roles, limit, min_keyword_score=min_keyword_score, exclude_source_ref=exclude_source_ref
+    )
     results = [
         SearchResult(
             id=str(row["id"]),

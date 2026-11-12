@@ -16,6 +16,12 @@ app = FastAPI(title="reTedAI Knowledge Service", version="0.1.0")
 logger = logging.getLogger(__name__)
 
 CASE_SEARCH_LIMIT = 5
+# A case's title and description share some common word with almost any document. One
+# mention of one word in a document's body ranks exactly 0.286 (weight 0.4, normalised
+# 0.4 / 1.4), so a word match alone must rank above that; weaker word matches still count
+# when the meaning also passes MIN_VECTOR_SCORE. Measured on the seed data: real word
+# matches ranked 0.75-0.82, single-word coincidences 0.286.
+CASE_MIN_KEYWORD_SCORE = 0.3
 
 
 class CreateDocumentRequest(BaseModel):
@@ -101,7 +107,14 @@ def search_for_case(case_id: str, user: CurrentUser = Depends(get_current_user))
         raise HTTPException(status_code=503, detail="Case service is unavailable") from error
 
     try:
-        results, by_meaning = search(f"{case['title']}\n\n{case['description']}", user.roles, CASE_SEARCH_LIMIT)
+        results, by_meaning = search(
+            f"{case['title']}\n\n{case['description']}",
+            user.roles,
+            CASE_SEARCH_LIMIT,
+            min_keyword_score=CASE_MIN_KEYWORD_SCORE,
+            # A resolved case is also a past-case document; it is not knowledge about itself.
+            exclude_source_ref=str(parsed_case_id),
+        )
     except KnowledgeStoreUnavailable as error:
         raise _store_unavailable() from error
     return CaseSearchResponse(
