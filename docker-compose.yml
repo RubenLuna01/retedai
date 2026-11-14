@@ -32,8 +32,6 @@ services:
         condition: service_healthy
       knowledge:
         condition: service_healthy
-      automation:
-        condition: service_healthy
       auth:
         condition: service_healthy
     healthcheck:
@@ -49,10 +47,10 @@ services:
     ports:
       - "3000:3000"
     environment:
-      CASE_SERVICE_URL: "${CASE_SERVICE_URL:-http://case:8001}"
-      AI_SERVICE_URL: "${AI_SERVICE_URL:-http://ai:8002}"
-      KNOWLEDGE_SERVICE_URL: "${KNOWLEDGE_SERVICE_URL:-http://knowledge:8003}"
-      AUTH_SERVICE_URL: "${AUTH_SERVICE_URL:-http://auth:8005}"
+      CASE_SERVICE_URL: http://case:8001
+      AI_SERVICE_URL: http://ai:8002
+      KNOWLEDGE_SERVICE_URL: http://knowledge:8003
+      AUTH_SERVICE_URL: http://auth:8005
     depends_on:
       case:
         condition: service_healthy
@@ -91,15 +89,12 @@ services:
       - "8001:8001"
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-retedai}:${POSTGRES_PASSWORD:-retedai}@db:5432/${POSTGRES_DB:-retedai}
-      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://guest:guest@rabbitmq:5672/}
       KEYCLOAK_URL: ${KEYCLOAK_URL:-http://keycloak:8080}
       KEYCLOAK_REALM: ${KEYCLOAK_REALM:-retedai}
       KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-retedai-web}
       KEYCLOAK_ISSUER: http://localhost:${KEYCLOAK_PORT:-8180}/realms/${KEYCLOAK_REALM:-retedai}
     depends_on:
       db:
-        condition: service_healthy
-      rabbitmq:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
@@ -157,23 +152,6 @@ services:
       timeout: 3s
       retries: 5
 
-  automation:
-    <<: *service-defaults
-    build: ./services/automation
-    ports:
-      - "8004:8004"
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-retedai}:${POSTGRES_PASSWORD:-retedai}@db:5432/${POSTGRES_DB:-retedai}
-      ENABLE_AUTOMATION_EXECUTION: ${ENABLE_AUTOMATION_EXECUTION:-false}
-    depends_on:
-      db:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8004/health')"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-
   keycloak:
     image: quay.io/keycloak/keycloak:26.0.7
     # start-dev is a development seam: plain HTTP and relaxed caching.
@@ -224,17 +202,6 @@ services:
       retries: 5
     restart: unless-stopped
 
-  rabbitmq:
-    image: rabbitmq:3.13-management-alpine
-    ports:
-      - "5672:5672"
-      - "15672:15672"
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    restart: unless-stopped
 
 volumes:
   postgres-data:
