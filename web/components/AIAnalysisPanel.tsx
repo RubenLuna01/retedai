@@ -6,6 +6,7 @@ import { useState, useEffect, useRef } from "react";
 import { AnalysisError } from "./AnalysisError";
 
 type AnalysisResponse = {
+  case_id: string;
   causes: string[];
   recommendations: { step: number; text: string }[];
   source_model: string;
@@ -13,11 +14,12 @@ type AnalysisResponse = {
 };
 
 function isAnalysisResponse(value: unknown): value is AnalysisResponse {
-  if (typeof value !== "object" || value === null || !("causes" in value) || !("recommendations" in value) || !("source_model" in value) || !("generated_at" in value)) {
+  if (typeof value !== "object" || value === null || !("case_id" in value) || !("causes" in value) || !("recommendations" in value) || !("source_model" in value) || !("generated_at" in value)) {
     return false;
   }
 
-  return Array.isArray(value.causes)
+  return typeof value.case_id === "string"
+    && Array.isArray(value.causes)
     && value.causes.every((cause: unknown) => typeof cause === "string")
     && Array.isArray(value.recommendations)
     && value.recommendations.every((recommendation: unknown) =>
@@ -55,31 +57,32 @@ export function AIAnalysisPanel({ caseId }: { caseId: string }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [savedAnalysisRetry, setSavedAnalysisRetry] = useState(0);
-  const activeCaseId = useRef(caseId);
+  const generationController = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    let ignore = false;
+    const controller = new AbortController();
 
     async function displayMostRecentAnalysis() {
-      if (activeCaseId.current !== caseId) {
-        activeCaseId.current = caseId;
-        setAnalysis(null);
-        setGenerationError(null);
-      }
       setIsLoadingSaved(true);
       setLoadError(null);
 
       try {
         const response = await authenticatedFetch(`/api/ai/cases/${encodeURIComponent(caseId)}/analysis`, {
           cache: "no-store",
+          signal: controller.signal,
         });
+        if (controller.signal.aborted) return;
+
         let result: unknown;
         try {
           result = await response.json();
         } catch {
-          throw new Error("Could not load saved analysis.");
+          if (!controller.signal.aborted) {
+            setLoadError("The saved-analysis service returned an invalid response. Please try again.");
+          }
+          return;
         }
-        if (ignore) return;
+        if (controller.signal.aborted) return;
 
         if (!response.ok) {
           if (response.status === 404 && typeof result === "object" && result !== null
@@ -87,20 +90,32 @@ export function AIAnalysisPanel({ caseId }: { caseId: string }) {
             setAnalysis(null);
             return;
           }
-          throw new Error("Could not load saved analysis.");
+          if (response.status === 401) {
+            setLoadError("Your session has expired or is not authenticated. Sign in again to load saved analysis.");
+          } else if (response.status === 403) {
+            setLoadError("You do not have permission to view this case's saved analysis.");
+          } else if (response.status === 404) {
+            setLoadError("This case could not be found.");
+          } else if (response.status >= 500) {
+            setLoadError("The saved-analysis service is unavailable. Please try again.");
+          } else {
+            setLoadError("Could not load saved analysis. Please try again.");
+          }
+          return;
         }
 
-        if (!isAnalysisResponse(result)) {
-          throw new Error("The analysis service returned an invalid response.");
+        if (!isAnalysisResponse(result) || result.case_id !== caseId) {
+          setLoadError("The saved-analysis service returned an invalid response. Please try again.");
+          return;
         }
 
         setAnalysis(result);
       } catch {
-        if (!ignore) {
-          setLoadError("Could not load saved analysis. Please try again.");
+        if (!controller.signal.aborted) {
+          setLoadError("Could not reach the saved-analysis service. Please try again.");
         }
       } finally {
-        if (!ignore) {
+        if (!controller.signal.aborted) {
           setIsLoadingSaved(false);
         }
       }
@@ -108,21 +123,27 @@ export function AIAnalysisPanel({ caseId }: { caseId: string }) {
 
     void displayMostRecentAnalysis();
     return () => {
-      ignore = true;
+      controller.abort();
     };
   }, [caseId, savedAnalysisRetry]);
 
   async function analyzeCase() {
+    const controller = new AbortController();
+    generationController.current?.abort();
+    generationController.current = controller;
     setIsGenerating(true);
     setGenerationError(null);
 
     try {
       const response = await authenticatedFetch(`/api/ai/cases/${encodeURIComponent(caseId)}/analyze`, {
         method: "POST",
+        signal: controller.signal,
       });
 
+      if (controller.signal.aborted) return;
       if (!response.ok) {
-        setGenerationError(await readErrorMessage(response));
+        const message = await readErrorMessage(response);
+        if (!controller.signal.aborted) setGenerationError(message);
         return;
       }
 
@@ -130,11 +151,14 @@ export function AIAnalysisPanel({ caseId }: { caseId: string }) {
       try {
         result = await response.json();
       } catch {
-        setGenerationError("The analysis service returned an invalid response. Please try again.");
+        if (!controller.signal.aborted) {
+          setGenerationError("The analysis service returned an invalid response. Please try again.");
+        }
         return;
       }
 
-      if (!isAnalysisResponse(result)) {
+      if (controller.signal.aborted) return;
+      if (!isAnalysisResponse(result) || result.case_id !== caseId) {
         setGenerationError("The analysis service returned an invalid response. Please try again.");
         return;
       }
@@ -142,11 +166,18 @@ export function AIAnalysisPanel({ caseId }: { caseId: string }) {
       setAnalysis(result);
       setLoadError(null);
     } catch {
-      setGenerationError("Could not generate a new analysis. Please try again.");
+      if (!controller.signal.aborted) {
+        setGenerationError("Could not generate a new analysis. Please try again.");
+      }
     } finally {
-      setIsGenerating(false);
+      if (generationController.current === controller) {
+        generationController.current = null;
+        if (!controller.signal.aborted) setIsGenerating(false);
+      }
     }
   }
+
+  useEffect(() => () => generationController.current?.abort(), []);
 
   const isBusy = isLoadingSaved || isGenerating;
 
