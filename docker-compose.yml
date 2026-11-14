@@ -5,7 +5,7 @@ x-service-defaults: &service-defaults
 
 services:
   kong:
-    image: kong:3.9
+    build: ./gateway
     environment:
       AUTH_SERVICE_URL: "${AUTH_SERVICE_URL:-http://auth:8005}"
       CASE_SERVICE_URL: "${CASE_SERVICE_URL:-http://case:8001}"
@@ -13,7 +13,6 @@ services:
       KNOWLEDGE_SERVICE_URL: "${KNOWLEDGE_SERVICE_URL:-http://knowledge:8003}"
       WEB_SERVICE_URL: "${WEB_SERVICE_URL:-http://web:3000}"
       KONG_DATABASE: "off"
-      KONG_DECLARATIVE_CONFIG: /kong/declarative/kong.yml
       KONG_ADMIN_LISTEN: 0.0.0.0:8001
       KONG_DNS_RESOLVER: "${KONG_DNS_RESOLVER:-127.0.0.11}"
       KONG_DNS_ORDER: A,CNAME,LAST
@@ -24,8 +23,6 @@ services:
     ports:
       - "8080:8000"
       - "127.0.0.1:8006:8001"
-    volumes:
-      - ./gateway/kong.yml:/kong/declarative/kong.yml:ro
     depends_on:
       web:
         condition: service_healthy
