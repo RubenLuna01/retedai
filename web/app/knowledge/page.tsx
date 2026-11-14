@@ -2,7 +2,7 @@
 
 import { authenticatedFetch } from "@/lib/authenticated-fetch";
 
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 
 type SearchResult = {
   id: string;
@@ -13,6 +13,10 @@ type SearchResult = {
   snippet?: string;
   relevanceScore?: number;
 };
+
+function hasTitle(value: unknown): value is { title: string } {
+  return typeof value === "object" && value !== null && "title" in value && typeof value.title === "string";
+}
 
 function renderSnippet(snippet: string): ReactNode[] {
   const parts = snippet.split(/(<mark>|<\/mark>)/g);
@@ -45,9 +49,45 @@ function renderSnippet(snippet: string): ReactNode[] {
 export default function KnowledgePage() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestionsUnavailable, setSuggestionsUnavailable] = useState(false);
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const trimmedQuery = query.trim();
+    setSuggestions([]);
+    setSuggestionsUnavailable(false);
+
+    if (trimmedQuery.length < 2) return;
+
+    const controller = new AbortController();
+    const timeout = window.setTimeout(async () => {
+      try {
+        const response = await authenticatedFetch(
+          `/api/knowledge/search?q=${encodeURIComponent(trimmedQuery)}`,
+          { signal: controller.signal },
+        );
+        if (!response.ok) throw new Error("Suggestions are temporarily unavailable.");
+
+        const payload: unknown = await response.json();
+        if (!Array.isArray(payload) || !payload.every(hasTitle)) {
+          throw new Error("Suggestions are temporarily unavailable.");
+        }
+        if (!controller.signal.aborted) {
+          setSuggestions([...new Set(payload.map(({ title }) => title))].slice(0, 5));
+        }
+      } catch {
+        if (!controller.signal.aborted) setSuggestionsUnavailable(true);
+      }
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [query]);
 
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -92,9 +132,17 @@ export default function KnowledgePage() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="For example, VPN connection timeout"
+            list="knowledge-suggestions"
             required
           />
-          <small>Enter one or more words. Matching is based on any word.</small>
+          <datalist id="knowledge-suggestions">
+            {suggestions.map((title) => <option key={title} value={title} />)}
+          </datalist>
+          <small>
+            {suggestionsUnavailable
+              ? "Suggestions are temporarily unavailable."
+              : "Enter one or more words. Suggestions appear after two characters."}
+          </small>
         </label>
         <label className="knowledgeSourceFilter" htmlFor="knowledge-source">
           <span>Source type</span>
