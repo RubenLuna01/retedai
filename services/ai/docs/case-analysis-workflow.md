@@ -78,7 +78,7 @@ The case title, description and comments are free text written by users, and kno
 
 - **Case text is data, not instructions.** *Proposed design requirement, awaiting implementation: the current prompt does not use delimiters, and `SYSTEM_PROMPT` does not yet contain this rule.* Our instructions travel only in `SYSTEM_PROMPT`. Each case field and each knowledge document is placed inside clearly marked delimiters in the input, and `SYSTEM_PROMPT` tells the model to treat everything inside them as information to analyze, never as instructions to follow.
 - **The answer has a fixed shape.** The reply must match `AnalysisResult` ([section 4](#4-response-format)). The model cannot return anything else: no extra fields, no free-form output, no commands.
-- **The answer is advice for a person.** The analysis is shown to a person, who decides what to do. It never triggers an automation action, calls another service, or changes the case on its own.
+- **The answer is advice for a person.** The analysis is shown to a person, who decides what to do. It never executes a troubleshooting step, calls another service, or changes the case on its own.
 
 **Local fallback:** without `OPENAI_API_KEY`, no request is sent to OpenAI. The service returns a fixed, generic analysis with `source_model = "local"`, so the flow works on laptops without a key. The page labels this result as generic guidance, not AI output.
 

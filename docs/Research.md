@@ -1,6 +1,6 @@
 # reTedAI
 
-AI-assisted operations case management, retrieval, diagnosis, and guarded automation. The monorepo contains a Kong API gateway, Next.js UI, five FastAPI services, PostgreSQL with pgvector, and RabbitMQ.
+AI-assisted operations case management, retrieval, and diagnosis. The monorepo contains a Kong API gateway, Next.js UI, four FastAPI services, and PostgreSQL with pgvector.
 
 > Contributors and AI assistants must read [`CLAUDE.md`](CLAUDE.md) before changing the repository.
 
@@ -14,15 +14,11 @@ flowchart LR
     kong -->|/api/cases| cases[Case :8001]
     kong -->|/api/knowledge| knowledge[Knowledge :8003]
     kong -->|/api/ai| ai[AI :8002]
-    kong -->|/api/automation| automation[Automation :8004]
-    cases -.-> rabbit[(RabbitMQ)]
     cases --> db[(PostgreSQL)]
     knowledge --> db
     ai --> knowledge
     ai -.-> provider[Anthropic / OpenAI]
-    automation --> db
     auth --> db
-    automation -. whitelisted dry-run by default .-> targets[Target containers]
 ```
 
 ## Project structure
@@ -39,8 +35,7 @@ reTedAI/
 │   ├── auth/                    # development sessions + Keycloak seam, port 8005
 │   ├── case/                    # case lifecycle, port 8001
 │   ├── ai/                      # RAG and LLM seam, port 8002
-│   ├── knowledge/               # hybrid retrieval, port 8003
-│   └── automation/              # whitelist and audit, port 8004
+│   └── knowledge/               # hybrid retrieval, port 8003
 ├── db/
 │   ├── init/                    # schemas and pgvector extension
 │   └── seed/                    # fake cases, runbooks, loader
@@ -64,7 +59,7 @@ Wait until every container is healthy:
 docker compose ps
 ```
 
-Open the application through Kong at `http://localhost:8080`. Direct Next.js access remains available at `http://localhost:3000` for frontend development. The auth API runs on port `8005`, Kong's admin API is bound locally at `http://localhost:8006`, and RabbitMQ management is available at `http://localhost:15672`.
+Open the application through Kong at `http://localhost:8080`. Direct Next.js access remains available at `http://localhost:3000` for frontend development. The auth API runs on port `8005`, and Kong's admin API is bound locally at `http://localhost:8006`.
 
 Load the fake cases and runbooks after the services are healthy:
 
@@ -89,11 +84,10 @@ docker compose down
 Every component is Docker-first. Start one service with only its declared dependencies:
 
 ```bash
-docker compose up --build case       # also starts PostgreSQL and RabbitMQ
+docker compose up --build case       # also starts PostgreSQL
 docker compose up --build auth       # also starts PostgreSQL
 docker compose up --build ai         # also starts knowledge and PostgreSQL
 docker compose up --build knowledge  # also starts PostgreSQL
-docker compose up --build automation # also starts PostgreSQL
 docker compose up --build web        # starts the web dependency chain
 ```
 
@@ -104,7 +98,6 @@ docker compose run --rm auth python -m pytest -q
 docker compose run --rm case python -m pytest -q
 docker compose run --rm ai python -m pytest -q
 docker compose run --rm knowledge python -m pytest -q
-docker compose run --rm automation python -m pytest -q
 ```
 
 Run a service image with no Compose dependencies when testing its standalone starter behavior:
@@ -114,7 +107,7 @@ docker build -t retedai-case ./services/case
 docker run --rm -p 8001:8001 retedai-case
 ```
 
-Equivalent commands work for `ai`, `knowledge`, `automation`, and `auth` using ports `8002`, `8003`, `8004`, and `8005`. The starter implementations boot without external dependencies: unavailable integrations use their documented local seams, development auth must be explicitly enabled, and automation stays in dry-run mode.
+Equivalent commands work for `ai`, `knowledge`, and `auth` using ports `8002`, `8003`, and `8005`. The starter implementations boot without external dependencies: unavailable integrations use their documented local seams, and development auth must be explicitly enabled.
 
 For host-based frontend development:
 

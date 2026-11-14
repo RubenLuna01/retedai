@@ -50,7 +50,7 @@ A key goal of ReTedAI is to use AI as an assistant rather than replacing human d
 
 - [React.js](https://react.dev/) - frontend web application
 - [FastAPI](https://fastapi.tiangolo.com/) - backend APIs and services
-- [Python](https://www.python.org/) - backend development, AI integration, and automation
+- [Python](https://www.python.org/) - backend development and AI integration
 - [PostgreSQL](https://www.postgresql.org/) - application and support-case data storage
 - [Docker](https://www.docker.com/) - containerizing and running application services
 - [Git](https://git-scm.com/) - version control
@@ -60,7 +60,6 @@ A key goal of ReTedAI is to use AI as an assistant rather than replacing human d
 
 ### Planned for Later Sprints
 
-- [RabbitMQ](https://www.rabbitmq.com/) - asynchronous communication between services
 - [Kubernetes](https://kubernetes.io/) - container orchestration
 - [Minikube](https://minikube.sigs.k8s.io/) - local Kubernetes testing
 - [pgvector](https://github.com/pgvector/pgvector) - vector similarity search
@@ -330,5 +329,5 @@ Each entry links to the Jira task, its Bitbucket branch and pull request, and th
 - **Smith Chakradhar** will expand regression coverage for authorization, AI provider failures, and knowledge-search fallbacks, and add end-to-end checks through Kong.
 - **Widyane Kasbi** will consolidate frontend session and API helpers and reuse result cards, loading states, and empty states across AI and search views.
 - **Ruben Luna Tienda** will verify sign-in, protected routes, and saved-analysis timestamps through the demo gateway, and document schema updates for existing local database volumes.
-- **Diwas Pandit** will add semantic search with production embeddings, cache repeated lookups with Redis, and connect case events to RabbitMQ and the automation service.
-- **Dipesh Pandit** will add versioned database migrations, improve retrieval traceability, design an automation whitelist and audit trail, and help promote `ai` to `dev`.
+- **Diwas Pandit** will add semantic search with production embeddings and cache repeated lookups with Redis.
+- **Dipesh Pandit** will add versioned database migrations, improve retrieval traceability, and help promote `ai` to `dev`.

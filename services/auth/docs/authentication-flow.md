@@ -69,7 +69,7 @@ Keycloak login and token exchange will not be routed through Kong. Application
 API requests will normally use Kong:
 
 ```text
-Browser -> Kong -> auth, case, AI, knowledge, or automation route
+Browser -> Kong -> auth, case, AI, or knowledge route
 ```
 
 Kong will preserve the caller's `Authorization` header. It will not add
