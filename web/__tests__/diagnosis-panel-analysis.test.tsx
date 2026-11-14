@@ -10,6 +10,7 @@ vi.mock("@/lib/authenticated-fetch", () => ({
 }));
 
 const CASE_ID = "3f1d9b6e-0f7c-4a51-9a2e-1c0b8f6d2a44";
+const OTHER_CASE_ID = "a18d4c77-9b2e-4e31-b92e-f8c726bd10aa";
 const SAVED_ANALYSIS_URL = `/api/ai/cases/${CASE_ID}/analysis`;
 const ANALYZE_URL = `/api/ai/cases/${CASE_ID}/analyze`;
 
@@ -76,6 +77,86 @@ describe("AI analysis panel", () => {
 
     resolveSavedAnalysis(Response.json({ detail: "No analysis yet" }, { status: 404 }));
     expect(await screen.findByText(/No analysis yet/)).toBeInTheDocument();
+  });
+
+  it("distinguishes authentication and service failures from missing analysis", async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ detail: "Not authenticated" }, { status: 401 }),
+    );
+    const { unmount } = render(<AIAnalysisPanel caseId={CASE_ID} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your session has expired or is not authenticated",
+    );
+    expect(screen.queryByText(/No analysis yet/)).not.toBeInTheDocument();
+
+    unmount();
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ detail: "Analysis store is unavailable" }, { status: 503 }),
+    );
+    render(<AIAnalysisPanel caseId={CASE_ID} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The saved-analysis service is unavailable",
+    );
+    expect(screen.getByRole("button", { name: "Retry loading saved analysis" })).toBeInTheDocument();
+    expect(screen.queryByText(/No analysis yet/)).not.toBeInTheDocument();
+  });
+
+  it("does not apply a late retrieval response after switching cases", async () => {
+    let resolveFirstCase!: (response: Response) => void;
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        resolveFirstCase = resolve;
+      }),
+    );
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        ...savedAnalysis,
+        case_id: OTHER_CASE_ID,
+        causes: ["Analysis for the selected case."],
+      }),
+    );
+
+    const { rerender } = render(<AIAnalysisPanel key={CASE_ID} caseId={CASE_ID} />);
+    rerender(<AIAnalysisPanel key={OTHER_CASE_ID} caseId={OTHER_CASE_ID} />);
+
+    expect(await screen.findByText("Analysis for the selected case.")).toBeInTheDocument();
+    resolveFirstCase(Response.json(savedAnalysis));
+    await waitFor(() => {
+      expect(screen.queryByText("A recent deployment changed a dependency.")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("Analysis for the selected case.")).toBeInTheDocument();
+  });
+
+  it("does not apply a late generation response after switching cases", async () => {
+    mockNoSavedAnalysis();
+    let resolveGeneration!: (response: Response) => void;
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        resolveGeneration = resolve;
+      }),
+    );
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        ...savedAnalysis,
+        case_id: OTHER_CASE_ID,
+        causes: ["Analysis for the selected case."],
+      }),
+    );
+
+    const { rerender } = render(<AIAnalysisPanel key={CASE_ID} caseId={CASE_ID} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Analyze with AI" }));
+
+    rerender(<AIAnalysisPanel key={OTHER_CASE_ID} caseId={OTHER_CASE_ID} />);
+    expect(await screen.findByText("Analysis for the selected case.")).toBeInTheDocument();
+
+    resolveGeneration(Response.json(savedAnalysis));
+    await waitFor(() => {
+      expect(screen.queryByText("A recent deployment changed a dependency.")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("Analysis for the selected case.")).toBeInTheDocument();
   });
 
   it("clicking Analyze posts to the case analysis endpoint", async () => {
@@ -149,12 +230,15 @@ describe("AI analysis panel", () => {
     render(<AIAnalysisPanel caseId={CASE_ID} />);
     const user = userEvent.setup();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load saved analysis");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The saved-analysis service is unavailable",
+    );
     await user.click(screen.getByRole("button", { name: "Retry loading saved analysis" }));
 
     expect(await screen.findByText("AI-generated recommendations — unverified")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.every(([url]) => url === SAVED_ANALYSIS_URL)).toBe(true);
   });
 
   it("shows a clear generation error when no saved analysis exists", async () => {
