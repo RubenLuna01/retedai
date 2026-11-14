@@ -2,7 +2,7 @@
 
 import { authenticatedFetch } from "@/lib/authenticated-fetch";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { AnalysisError } from "./AnalysisError";
 
 type AnalysisResponse = {
@@ -50,45 +50,58 @@ async function readErrorMessage(response: Response): Promise<string> {
 
 export function AIAnalysisPanel({ caseId }: { caseId: string }) {
   const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [message, setMessage] = useState<string | null>(null);
+  const [isLoadingSaved, setIsLoadingSaved] = useState(true);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [generationError, setGenerationError] = useState<string | null>(null);
+  const [savedAnalysisRetry, setSavedAnalysisRetry] = useState(0);
+  const activeCaseId = useRef(caseId);
 
   useEffect(() => {
     let ignore = false;
 
     async function displayMostRecentAnalysis() {
-      setIsLoading(true);
-      setAnalysis(null);
-      setMessage(null);
+      if (activeCaseId.current !== caseId) {
+        activeCaseId.current = caseId;
+        setAnalysis(null);
+        setGenerationError(null);
+      }
+      setIsLoadingSaved(true);
+      setLoadError(null);
 
       try {
         const response = await authenticatedFetch(`/api/ai/cases/${encodeURIComponent(caseId)}/analysis`, {
           cache: "no-store",
         });
-        const result: unknown = await response.json();
+        let result: unknown;
+        try {
+          result = await response.json();
+        } catch {
+          throw new Error("Could not load saved analysis.");
+        }
         if (ignore) return;
 
         if (!response.ok) {
           if (response.status === 404 && typeof result === "object" && result !== null
             && "detail" in result && result.detail === "No analysis yet") {
+            setAnalysis(null);
             return;
           }
           throw new Error("Could not load saved analysis.");
         }
 
         if (!isAnalysisResponse(result)) {
-          setMessage("The analysis service returned an invalid response. Please try again.");
-          return;
+          throw new Error("The analysis service returned an invalid response.");
         }
 
         setAnalysis(result);
       } catch {
         if (!ignore) {
-          setMessage("Could not load saved analysis. Please try again.");
+          setLoadError("Could not load saved analysis. Please try again.");
         }
       } finally {
         if (!ignore) {
-          setIsLoading(false);
+          setIsLoadingSaved(false);
         }
       }
     }
@@ -97,11 +110,11 @@ export function AIAnalysisPanel({ caseId }: { caseId: string }) {
     return () => {
       ignore = true;
     };
-  }, [caseId]);
+  }, [caseId, savedAnalysisRetry]);
 
   async function analyzeCase() {
-    setIsLoading(true);
-    setMessage(null);
+    setIsGenerating(true);
+    setGenerationError(null);
 
     try {
       const response = await authenticatedFetch(`/api/ai/cases/${encodeURIComponent(caseId)}/analyze`, {
@@ -109,7 +122,7 @@ export function AIAnalysisPanel({ caseId }: { caseId: string }) {
       });
 
       if (!response.ok) {
-        setMessage(await readErrorMessage(response));
+        setGenerationError(await readErrorMessage(response));
         return;
       }
 
@@ -117,61 +130,80 @@ export function AIAnalysisPanel({ caseId }: { caseId: string }) {
       try {
         result = await response.json();
       } catch {
-        setMessage("The analysis service returned an invalid response. Please try again.");
+        setGenerationError("The analysis service returned an invalid response. Please try again.");
         return;
       }
 
       if (!isAnalysisResponse(result)) {
-        setMessage("The analysis service returned an invalid response. Please try again.");
+        setGenerationError("The analysis service returned an invalid response. Please try again.");
         return;
       }
 
       setAnalysis(result);
+      setLoadError(null);
     } catch {
-      setMessage("Could not reach the analysis service. Please try again.");
+      setGenerationError("Could not generate a new analysis. Please try again.");
     } finally {
-      setIsLoading(false);
+      setIsGenerating(false);
     }
   }
 
+  const isBusy = isLoadingSaved || isGenerating;
+
   return (
-    <section className="panel aiAnalysisPanel" aria-labelledby="ai-analysis-heading" aria-busy={isLoading}>
+    <section className="panel aiAnalysisPanel" aria-labelledby="ai-analysis-heading" aria-busy={isBusy}>
       <div className="cardHeader">
         <div>
-          <p className="eyebrow">Case insights</p>
+          <p className="eyebrow">Recommendations for review</p>
           <h2 id="ai-analysis-heading">AI analysis</h2>
         </div>
       </div>
-      <p className="muted">Review possible causes and recommended troubleshooting steps for this case.</p>
+      <p className="muted">
+        Suggestions for engineer review only; they are not confirmed solutions. Viewing them does not approve the case diagnosis or execute troubleshooting steps.
+      </p>
       <div className="analysisActions">
-        <button type="button" onClick={analyzeCase} disabled={isLoading}>
-          {isLoading ? "Please wait..." : analysis ? "Re-analyze" : "Analyze with AI"}
+        <button type="button" onClick={analyzeCase} disabled={isBusy}>
+          {isGenerating ? "Generating analysis…" : analysis ? "Re-analyze" : "Analyze with AI"}
         </button>
-        {isLoading && (
+        {isLoadingSaved && (
           <span className="analysisLoading" role="status">
             <span className="analysisSpinner" aria-hidden="true" />
-            Loading analysis. This may take a moment.
+            Loading saved analysis…
           </span>
+        )}
+        {isGenerating && (
+          <span className="analysisLoading" role="status">
+            <span className="analysisSpinner" aria-hidden="true" />
+            Generating analysis…
+          </span>
+        )}
+        {loadError && !isLoadingSaved && (
+          <button type="button" onClick={() => setSavedAnalysisRetry((retry) => retry + 1)}>
+            Retry loading saved analysis
+          </button>
         )}
       </div>
 
-      <AnalysisError message={message} />
+      <AnalysisError message={loadError} />
+      <AnalysisError message={generationError} />
 
-      {!isLoading && !analysis && !message && (
+      {!isLoadingSaved && !analysis && !loadError && (
         <p className="muted">No analysis yet. Select Analyze with AI to create one.</p>
       )}
 
       {analysis && (
         <div className="analysisResults" aria-live="polite">
           <p className="muted">
+            {analysis.source_model === "local"
+              ? "Generic local guidance — not AI generated"
+              : "AI-generated recommendations — unverified"}
+          </p>
+          <p className="muted">
             Last analyzed:{" "}
             <time dateTime={analysis.generated_at}>
               {new Date(analysis.generated_at).toLocaleString()}
             </time>
           </p>
-          {analysis.source_model === "local" && (
-            <p className="muted">This is generic guidance because an AI provider is not configured.</p>
-          )}
           <div>
             <h3>Possible causes</h3>
             <ul>

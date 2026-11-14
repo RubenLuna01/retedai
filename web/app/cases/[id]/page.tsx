@@ -48,7 +48,7 @@ export default function CaseDetailPage() {
     <>
       <div className="pageHeading"><div><p className="eyebrow">Case {item.id.slice(0, 8)}</p><h2>{item.title}</h2><p>{item.description}</p><p>Priority: {item.priority}</p></div></div>
       <CaseEditForm caseId={item.id} initialTitle={item.title} initialDescription={item.description} initialPriority={item.priority} initialStatus={item.status} />
-      <div className="detailGrid"><div className="detailPrimary"><AIAnalysisPanel caseId={item.id} /><CaseAssignment caseId={item.id} assignedEngineer={item.assigned_engineer} /><DiagnosisPanel caseId={item.id} diagnosis={item.diagnosis} /></div><Timeline events={item.actions ?? []} /></div>
+      <div className="detailGrid"><div className="detailPrimary"><AIAnalysisPanel caseId={item.id} /><CaseAssignment caseId={item.id} assignedEngineer={item.assigned_engineer} /><DiagnosisPanel caseId={item.id} diagnosis={item.diagnosis} initialStatus={item.status} /></div><Timeline events={item.actions ?? []} /></div>
     </>
   );
 }
