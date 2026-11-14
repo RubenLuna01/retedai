@@ -8,7 +8,6 @@ The public API is exposed by Kong at `http://localhost:8080`. Internal service p
 | `/api/cases` | Case service `/cases` |
 | `/api/ai` | AI service `/` |
 | `/api/knowledge` | Knowledge service `/` |
-| `/api/automation` | Automation service `/` |
 
 ## Auth service — `:8005`
 
@@ -81,11 +80,5 @@ See [AI case analysis workflow](../services/ai/docs/case-analysis-workflow.md) f
 
 - **Text sent to OpenAI:** the case `title` and `description` for a case search, the `q` text for `/search`, and each document's title and chunk text when it is indexed — including documents with restricted `allowed_roles`. Nothing else leaves the service: no user ids, tokens, roles, document ids or results. Before sending, recognisable secrets and personal data are replaced with placeholders — private keys, JWTs, `Bearer`/`Basic` credentials, API keys (OpenAI, Anthropic, AWS, GitHub, Slack, Stripe, Google), credentials in connection strings, `password=`-style values, email addresses, card numbers, US social security numbers and phone numbers. IP addresses, hostnames and error codes are kept. Only the copy sent out is redacted, so keyword search still matches the stored text exactly. Redaction recognises formats, not meaning: names or addresses written in prose are still sent, so cases must still contain no credentials or customer personal data (see [AI case analysis workflow](../services/ai/docs/case-analysis-workflow.md)).
 
-## Automation service — `:8004`
-
-- `GET /health` — service status.
-- `GET /actions` — safe whitelisted actions.
-- `POST /executions` — `{ "action": string, "target_container": string }`; returns an audit record. Default status is `dry-run`.
-- `GET /executions` — in-memory execution audit list.
 
 FastAPI publishes interactive OpenAPI documentation at `/docs` on each service port.
