@@ -7,10 +7,15 @@ services:
   kong:
     image: kong:3.9
     environment:
+      AUTH_SERVICE_URL: "${AUTH_SERVICE_URL:-http://auth:8005}"
+      CASE_SERVICE_URL: "${CASE_SERVICE_URL:-http://case:8001}"
+      AI_SERVICE_URL: "${AI_SERVICE_URL:-http://ai:8002}"
+      KNOWLEDGE_SERVICE_URL: "${KNOWLEDGE_SERVICE_URL:-http://knowledge:8003}"
+      WEB_SERVICE_URL: "${WEB_SERVICE_URL:-http://web:3000}"
       KONG_DATABASE: "off"
       KONG_DECLARATIVE_CONFIG: /kong/declarative/kong.yml
       KONG_ADMIN_LISTEN: 0.0.0.0:8001
-      KONG_DNS_RESOLVER: 127.0.0.11
+      KONG_DNS_RESOLVER: "${KONG_DNS_RESOLVER:-127.0.0.11}"
       KONG_DNS_ORDER: A,CNAME,LAST
       KONG_PROXY_ACCESS_LOG: /dev/stdout
       KONG_ADMIN_ACCESS_LOG: /dev/stdout
@@ -47,11 +52,10 @@ services:
     ports:
       - "3000:3000"
     environment:
-      CASE_SERVICE_URL: http://case:8001
-      AI_SERVICE_URL: http://ai:8002
-      KNOWLEDGE_SERVICE_URL: http://knowledge:8003
-      AUTOMATION_SERVICE_URL: http://automation:8004
-      AUTH_SERVICE_URL: http://auth:8005
+      CASE_SERVICE_URL: "${CASE_SERVICE_URL:-http://case:8001}"
+      AI_SERVICE_URL: "${AI_SERVICE_URL:-http://ai:8002}"
+      KNOWLEDGE_SERVICE_URL: "${KNOWLEDGE_SERVICE_URL:-http://knowledge:8003}"
+      AUTH_SERVICE_URL: "${AUTH_SERVICE_URL:-http://auth:8005}"
     depends_on:
       case:
         condition: service_healthy
@@ -113,8 +117,8 @@ services:
       - "8002:8002"
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-retedai}:${POSTGRES_PASSWORD:-retedai}@db:5432/${POSTGRES_DB:-retedai}
-      CASE_SERVICE_URL: http://case:8001
-      KNOWLEDGE_SERVICE_URL: http://knowledge:8003
+      CASE_SERVICE_URL: "${CASE_SERVICE_URL:-http://case:8001}"
+      KNOWLEDGE_SERVICE_URL: "${KNOWLEDGE_SERVICE_URL:-http://knowledge:8003}"
       KEYCLOAK_URL: ${KEYCLOAK_URL:-http://keycloak:8080}
       KEYCLOAK_REALM: ${KEYCLOAK_REALM:-retedai}
       KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-retedai-web}
@@ -146,7 +150,7 @@ services:
       KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-retedai-web}
       KEYCLOAK_ISSUER: http://localhost:${KEYCLOAK_PORT:-8180}/realms/${KEYCLOAK_REALM:-retedai}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      CASE_SERVICE_URL: http://case:8001
+      CASE_SERVICE_URL: "${CASE_SERVICE_URL:-http://case:8001}"
     depends_on:
       db:
         condition: service_healthy
