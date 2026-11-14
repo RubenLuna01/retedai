@@ -24,6 +24,7 @@ it("loads the existing API and connects description search, status filters, sort
   await user.selectOptions(screen.getByLabelText("Sort by"), "oldest");
   expect(screen.getAllByRole("article")[0]).toHaveTextContent("Printer issue");
   await user.type(screen.getByLabelText("Search cases"), "drops");
+  expect(document.querySelector('#case-suggestions option[value="VPN issue"]')).toBeInTheDocument();
   expect(screen.queryByText("Printer issue")).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Clear search" }));
   await user.click(screen.getByRole("tab", { name: /resolved/i }));
