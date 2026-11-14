@@ -36,6 +36,16 @@ export function CaseList({ cases }: { cases: CaseSummary[] }) {
         : new Date(second.created_at ?? 0).getTime() - new Date(first.created_at ?? 0).getTime());
   }, [cases, priorityFilter, query, queueFilter, sort, statusFilter]);
 
+  const suggestedTitles = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+    if (!normalizedQuery) return [];
+
+    return [...new Set(cases
+      .filter((item) => `${item.title} ${item.description} ${item.id}`.toLowerCase().includes(normalizedQuery))
+      .map((item) => item.title))]
+      .slice(0, 5);
+  }, [cases, query]);
+
   const allVisibleSelected = visibleCases.length > 0 && visibleCases.every((item) => selected.includes(item.id));
 
   function toggleCase(id: string) {
@@ -54,7 +64,10 @@ export function CaseList({ cases }: { cases: CaseSummary[] }) {
         <div className="searchField">
           <span aria-hidden="true">⌕</span>
           <label htmlFor="case-search">Search cases</label>
-          <input id="case-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by title, detail, or ID" />
+          <input id="case-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by title, detail, or ID" list="case-suggestions" />
+          <datalist id="case-suggestions">
+            {suggestedTitles.map((title) => <option key={title} value={title} />)}
+          </datalist>
           {query && <button className="clearSearch" type="button" onClick={() => setQuery("")} aria-label="Clear search">×</button>}
         </div>
         <label className="sortField">Priority<select value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value as PriorityFilter)}>{priorities.map((item) => <option key={item} value={item}>{item === "all" ? "All priorities" : item}</option>)}</select></label>
