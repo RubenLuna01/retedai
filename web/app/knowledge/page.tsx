@@ -2,17 +2,31 @@
 
 import { authenticatedFetch } from "@/lib/authenticated-fetch";
 
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
 type SearchResult = {
   id: string;
   title: string;
   content: string;
   score: number;
+  source_ref?: string | null;
   type?: string;
   snippet?: string;
   relevanceScore?: number;
 };
+
+function sourceLabel(type: string | undefined): string {
+  switch (type) {
+    case "past_case":
+      return "Previous case";
+    case "runbook":
+      return "Runbook";
+    case "doc":
+      return "Document";
+    default:
+      return "Knowledge result";
+  }
+}
 
 function hasTitle(value: unknown): value is { title: string } {
   return typeof value === "object" && value !== null && "title" in value && typeof value.title === "string";
@@ -54,6 +68,19 @@ export default function KnowledgePage() {
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [selectedResult, setSelectedResult] = useState<SearchResult | null>(null);
+  const detailHeadingRef = useRef<HTMLHeadingElement>(null);
+  const resultButtonsRef = useRef(new Map<string, HTMLButtonElement>());
+  const pendingFocusResultIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (selectedResult) {
+      detailHeadingRef.current?.focus();
+    } else if (pendingFocusResultIdRef.current) {
+      resultButtonsRef.current.get(pendingFocusResultIdRef.current)?.focus();
+      pendingFocusResultIdRef.current = null;
+    }
+  }, [selectedResult]);
 
   useEffect(() => {
     const trimmedQuery = query.trim();
@@ -94,6 +121,8 @@ export default function KnowledgePage() {
     const trimmedQuery = query.trim();
     if (!trimmedQuery) return;
 
+    pendingFocusResultIdRef.current = null;
+    setSelectedResult(null);
     setLoading(true);
     setError("");
     try {
@@ -173,12 +202,38 @@ export default function KnowledgePage() {
           <p>Try different keywords or a broader description of the issue.</p>
         </div>
       )}
-      {results.length > 0 && (
+      {selectedResult ? (
+        <section className="knowledgeResult knowledgeResultDetail" aria-labelledby="knowledge-detail-heading">
+          <div className="knowledgeResultMeta">
+            <span className="knowledgeType">{sourceLabel(selectedResult.type)}</span>
+            <span className="knowledgeRelevance">
+              Relevance {(selectedResult.relevanceScore ?? selectedResult.score).toFixed(2)}
+            </span>
+          </div>
+          <h3 id="knowledge-detail-heading" ref={detailHeadingRef} tabIndex={-1}>
+            {selectedResult.title}
+          </h3>
+          <p className="knowledgeDetailContent">{selectedResult.content}</p>
+          <span className="knowledgeResultId">ID: {selectedResult.id}</span>
+          {selectedResult.source_ref && (
+            <span className="knowledgeSourceReference">
+              Source reference: {selectedResult.source_ref}
+            </span>
+          )}
+          <button
+            className="knowledgeBackButton"
+            type="button"
+            onClick={() => setSelectedResult(null)}
+          >
+            Back to search results
+          </button>
+        </section>
+      ) : results.length > 0 && (
         <section className="knowledgeResults" aria-label="Knowledge search results">
           {results.map((result) => (
             <article className="knowledgeResult" key={result.id}>
               <div className="knowledgeResultMeta">
-                <span className="knowledgeType">{result.type ?? "Knowledge result"}</span>
+                <span className="knowledgeType">{sourceLabel(result.type)}</span>
                 <span className="knowledgeRelevance">
                   Relevance {(result.relevanceScore ?? result.score).toFixed(2)}
                 </span>
@@ -186,6 +241,28 @@ export default function KnowledgePage() {
               <h3>{result.title}</h3>
               <p>{result.snippet !== undefined ? renderSnippet(result.snippet) : result.content}</p>
               <span className="knowledgeResultId">ID: {result.id}</span>
+              {result.source_ref && (
+                <span className="knowledgeSourceReference">
+                  Source reference: {result.source_ref}
+                </span>
+              )}
+              <button
+                className="knowledgeOpenButton"
+                type="button"
+                ref={(button) => {
+                  if (button) {
+                    resultButtonsRef.current.set(result.id, button);
+                  } else {
+                    resultButtonsRef.current.delete(result.id);
+                  }
+                }}
+                onClick={() => {
+                  pendingFocusResultIdRef.current = result.id;
+                  setSelectedResult(result);
+                }}
+              >
+                Open result
+              </button>
             </article>
           ))}
         </section>
