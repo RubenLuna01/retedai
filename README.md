@@ -48,29 +48,33 @@ A key goal of ReTedAI is to use AI as an assistant rather than replacing human d
 
 ## Technologies Used
 
-### First Sprint Technologies
-
-- [React.js](https://react.dev/) - frontend web application
-- [FastAPI](https://fastapi.tiangolo.com/) - backend APIs and services
+- [React.js](https://react.dev/) - frontend interfaces
+- [Next.js](https://nextjs.org/) - frontend framework and local API proxy routes
+- [TypeScript](https://www.typescriptlang.org/) - typed frontend development
 - [Python](https://www.python.org/) - backend development and AI integration
-- [PostgreSQL](https://www.postgresql.org/) - application and support-case data storage
-- [Docker](https://www.docker.com/) - containerizing and running application services
-- [Git](https://git-scm.com/) - version control
-- [Bitbucket](https://bitbucket.org/) - repository hosting and team collaboration
-- [OpenAI API](https://openai.com/api/) - initial AI case-analysis prototype
+- [FastAPI](https://fastapi.tiangolo.com/) - backend APIs and services
+- [PostgreSQL](https://www.postgresql.org/) - application data storage
+- [pgvector](https://github.com/pgvector/pgvector) - embedding storage and vector similarity search
+- [Valkey](https://valkey.io/) - shared cache for ranked knowledge search results
+- [Docker and Docker Compose](https://www.docker.com/) - container images and local development
+- [Kong](https://konghq.com/) - API gateway and service routing
+- [OpenAI API](https://openai.com/api/) - case analysis and embeddings
+- Retrieval-Augmented Generation (RAG) - retrieves documentation and previous case resolutions to inform AI analysis
 - [Keycloak](https://www.keycloak.org/) - authentication and role-based access control
-
-### Planned for Later Sprints
-
-- [Kubernetes](https://kubernetes.io/) - container orchestration
-- [Minikube](https://minikube.sigs.k8s.io/) - local Kubernetes testing
-- [pgvector](https://github.com/pgvector/pgvector) - vector similarity search
-- Retrieval-Augmented Generation (RAG) - knowledge retrieval from documentation and previous support cases
-- [Kong](https://konghq.com/) - API gateway, routing, authentication checks, rate limiting, and security
-- [Prometheus](https://prometheus.io/) - system monitoring
-- [Grafana](https://grafana.com/) - monitoring dashboards
-- Loki or the EFK Stack - centralized logging
-- Firebase Cloud Messaging (FCM) and an email provider - future notification services
+- [AWS ECS Fargate](https://aws.amazon.com/fargate/) - running and scaling containers
+- [Amazon ECR](https://aws.amazon.com/ecr/) - container image storage
+- [Amazon RDS](https://aws.amazon.com/rds/postgresql/) - hosted PostgreSQL database
+- [AWS Application Load Balancer](https://aws.amazon.com/elasticloadbalancing/application-load-balancer/) - public application entry point
+- [AWS Certificate Manager](https://aws.amazon.com/certificate-manager/) - TLS certificates
+- [AWS Cloud Map](https://aws.amazon.com/cloud-map/) - internal service discovery
+- [AWS Secrets Manager](https://aws.amazon.com/secrets-manager/) - database credentials and API keys
+- [Amazon CloudWatch](https://aws.amazon.com/cloudwatch/) - logs, metrics, and scaling alarms
+- [AWS CloudFormation](https://aws.amazon.com/cloudformation/) - infrastructure deployment templates
+- [pytest](https://docs.pytest.org/) - backend testing
+- [Vitest](https://vitest.dev/) - frontend testing
+- [k6](https://k6.io/) - load testing and autoscaling verification
+- [Git](https://git-scm.com/) - version control
+- [Bitbucket](https://bitbucket.org/) - team repository hosting and pull requests
 
 
 ## Features
